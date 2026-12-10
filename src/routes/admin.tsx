@@ -9,8 +9,10 @@ import {
 import { ArrowLeft, LogOut } from "lucide-react";
 
 import { OnboardingTour } from "@/components/admin/onboarding-tour";
+import { DemoBanner } from "@/components/admin/demo-banner";
+import { DemoSessionGuard } from "@/components/admin/demo-session-guard";
 import { Button } from "@/components/ui/button";
-import { adminLogoutFn, adminSessionFn } from "@/lib/admin-api";
+import { adminLogoutFn, adminSessionFn, endDemoFn } from "@/lib/admin-api";
 
 export const Route = createFileRoute("/admin")({
   loader: async () => {
@@ -42,10 +44,16 @@ const NAV = [
 
 function AdminLayout() {
   const session = Route.useLoaderData();
+  const demo = Boolean(session.user?.demo);
   const navigate = useNavigate();
   const router = useRouter();
 
   async function logout() {
+    if (demo) {
+      await endDemoFn();
+      await navigate({ to: "/" });
+      return;
+    }
     await adminLogoutFn();
     await router.invalidate();
     await navigate({ to: "/admin/login" });
@@ -62,7 +70,7 @@ function AdminLayout() {
             </span>
           </Link>
           <span className="hidden text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground sm:inline">
-            {session.user?.email}
+            {demo ? "Demo visitor" : session.user?.email}
           </span>
           <div className="ml-auto flex items-center gap-1">
             <Button
@@ -126,11 +134,13 @@ function AdminLayout() {
         </aside>
 
         <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+          <DemoBanner demo={demo} />
           <Outlet />
         </main>
       </div>
 
-      <OnboardingTour />
+      <DemoSessionGuard demo={demo} />
+      <OnboardingTour demo={demo} />
     </div>
   );
 }

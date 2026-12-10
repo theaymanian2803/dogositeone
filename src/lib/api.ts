@@ -48,7 +48,8 @@ async function currentUser() {
     await ensureDatabase(client);
     const token = readSessionCookie();
     if (!token) return null;
-    return await getSessionUser(client, token);
+    const user = await getSessionUser(client, token);
+    return user?.demo ? null : user;
   } catch {
     return null;
   }

@@ -8,17 +8,22 @@ import type { Product } from "@/lib/storefront";
 import type { SetupStatus } from "@/server/setup";
 import {
   AuthError,
+  assertNotDemo,
   authenticate,
   clearSessionCookie,
   countAdmins,
+  createDemoSession,
   createOwner,
   createSession,
   destroySession,
+  endDemoSession,
+  DEMO_SESSION_TTL_SECONDS,
   getSessionUser,
   getUserWithRole,
   issuePasswordReset,
   listPasswordResetRequests,
   loginLimiter,
+  isDemoToken,
   readSessionCookie,
   requireAdmin,
   setSessionCookie,
@@ -79,7 +84,7 @@ import {
   getSetupStatus,
 } from "@/server/setup";
 import { sendPasswordResetEmail, sendTestEmail, emailStatus } from "@/server/email";
-import { getSettings, setSetting } from "@/server/settings";
+import { demoTourEnabled, getSettings, setSetting } from "@/server/settings";
 import {
   defaultStoreSettings,
   type StoreSettings as StoreSettingsShape,
@@ -100,6 +105,7 @@ async function adminContext() {
 
 async function writeContext() {
   const context = await adminContext();
+  assertNotDemo(context.user);
   await requireLicense();
   return context;
 }
@@ -119,6 +125,86 @@ export const adminSessionFn = createServerFn({ method: "GET" }).handler(
     }
   },
 );
+
+export const demoStateFn = createServerFn({ method: "GET" }).handler(
+  async (): Promise<{ enabled: boolean; demo: boolean }> => {
+    const client = await getDb();
+    await ensureDatabase(client);
+    return {
+      enabled: await demoTourEnabled(client),
+      demo: isDemoToken(readSessionCookie()),
+    };
+  },
+);
+
+export const demoLinksFn = createServerFn({ method: "GET" }).handler(
+  async (): Promise<{ purchaseUrl: string; hostingUrl: string }> => {
+    const base = (process.env["DEMO_SALES_BASE"] ?? "https://www.unccode.site").replace(/\/+$/, "");
+    const product = (process.env["LICENSE_PRODUCT"] ?? "").trim();
+    const defaults = {
+      purchaseUrl: product ? `${base}/store/${encodeURIComponent(product)}` : `${base}/templates`,
+      hostingUrl: `${base}/hosting`,
+    };
+
+    try {
+      const client = await getDb();
+      await ensureDatabase(client);
+      const settings = await getSettings(client);
+      return {
+        purchaseUrl: settings.store_demo.purchaseUrl || defaults.purchaseUrl,
+        hostingUrl: settings.store_demo.hostingUrl || defaults.hostingUrl,
+      };
+    } catch {
+      return defaults;
+    }
+  },
+);
+
+export const startDemoFn = createServerFn({ method: "POST" }).handler(
+  async (): Promise<{ ok: true } | { ok: false; error: string }> => {
+    try {
+      if (!loginLimiter.check("demo-start", 200)) {
+        throw new AuthError("Too many attempts. Try again in a few minutes.", 429);
+      }
+      const client = await getDb();
+      await ensureDatabase(client);
+      if (!(await demoTourEnabled(client))) {
+        return { ok: false, error: "The demo is switched off." };
+      }
+
+      const token = readSessionCookie();
+      const user = token ? await getSessionUser(client, token) : null;
+      if (user && !user.demo && (user.role === "admin" || user.role === "moderator")) {
+        return { ok: true };
+      }
+
+      const session = await createDemoSession(client);
+      setSessionCookie(session.token, DEMO_SESSION_TTL_SECONDS);
+      return { ok: true };
+    } catch (error) {
+      return failure(error);
+    }
+  },
+);
+
+export const endDemoFn = createServerFn({ method: "POST" }).handler(async () => {
+  const client = await getDb();
+  await endDemoSession(client);
+  return { ok: true as const };
+});
+
+export const adminSetDemoTourFn = createServerFn({ method: "POST" })
+  .validator((data: { enabled: boolean }) => data)
+  .handler(async ({ data }): Promise<MutationResult> => {
+    try {
+      const { client } = await writeContext();
+      const current = await getSettings(client);
+      await setSetting(client, "store_demo", { ...current.store_demo, enabled: data.enabled });
+      return { ok: true };
+    } catch (error) {
+      return failure(error);
+    }
+  });
 
 export const ownerSetupFn = createServerFn({ method: "POST" })
   .validator((data: { email: string; password: string; name?: string; setupKey?: string }) => data)
@@ -181,7 +267,7 @@ export const adminChangeCredentialsFn = createServerFn({ method: "POST" })
   .validator((data: { currentPassword: string; email?: string; newPassword?: string }) => data)
   .handler(async ({ data }) => {
     try {
-      const { client, user } = await adminContext();
+      const { client, user } = await writeContext();
       const updated = await changeCredentials(client, user.id, data);
       const session = await createSession(client, updated.id);
       setSessionCookie(session.token);
@@ -203,7 +289,8 @@ export const adminSetupStatusFn = createServerFn({ method: "GET" }).handler(
 export const adminTestDbFn = createServerFn({ method: "POST" })
   .validator((data: { url: string; token: string }) => data)
   .handler(async ({ data }) => {
-    await adminContext();
+    const { user } = await adminContext();
+    assertNotDemo(user);
     return testTursoConnection(data.url, data.token);
   });
 
@@ -211,7 +298,7 @@ export const adminConnectDbFn = createServerFn({ method: "POST" })
   .validator((data: { url: string; token: string; keepSeed: boolean }) => data)
   .handler(async ({ data }) => {
     try {
-      await adminContext();
+      await writeContext();
       const result = await connectDatabase(data.url, data.token, data.keepSeed);
       clearSessionCookie();
       return { ok: true as const, seeded: result.seeded };
@@ -222,7 +309,7 @@ export const adminConnectDbFn = createServerFn({ method: "POST" })
 
 export const adminResetDbFn = createServerFn({ method: "POST" }).handler(async () => {
   try {
-    await adminContext();
+    await writeContext();
     await disconnectDatabase();
     return { ok: true as const };
   } catch (error) {
@@ -254,7 +341,8 @@ export const adminActivateLicenseFn = createServerFn({ method: "POST" })
 
 export const adminDeactivateLicenseFn = createServerFn({ method: "POST" }).handler(async () => {
   try {
-    await adminContext();
+    const { user } = await adminContext();
+    assertNotDemo(user);
     await clearGrant();
     return { ok: true as const };
   } catch (error) {
@@ -701,7 +789,7 @@ export const adminSendTestEmailFn = createServerFn({ method: "POST" })
   .validator((data: { to?: string }) => data)
   .handler(async ({ data }): Promise<{ ok: true; to: string } | { ok: false; error: string }> => {
     try {
-      const { client } = await adminContext();
+      const { client } = await writeContext();
       const settings = await getSettings(client);
       const result = await sendTestEmail({
         ...(data.to ? { to: data.to } : {}),

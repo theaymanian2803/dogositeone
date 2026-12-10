@@ -75,6 +75,12 @@ export type StoreMedia = {
   storage: "auto" | "r2" | "database";
 };
 
+export type StoreDemo = {
+  enabled: boolean;
+  purchaseUrl: string;
+  hostingUrl: string;
+};
+
 export type StoreSettings = {
   store_branding: StoreBranding;
   store_contact: StoreContact;
@@ -87,6 +93,7 @@ export type StoreSettings = {
   store_popup: StorePopup;
   store_megamenu: StoreMegamenu;
   store_media: StoreMedia;
+  store_demo: StoreDemo;
 };
 
 export const defaultStoreSettings: StoreSettings = {
@@ -146,6 +153,7 @@ export const defaultStoreSettings: StoreSettings = {
     enabled: true,
     featuredCategory: "dogs",
   },
+  store_demo: { enabled: true, purchaseUrl: "", hostingUrl: "" },
 };
 
 export const THEME_FONTS = [

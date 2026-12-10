@@ -27,12 +27,17 @@ import {
   adminConnectDbFn,
   adminDeactivateLicenseFn,
   adminResetDbFn,
+  adminSetDemoTourFn,
   adminSetupStatusFn,
   adminTestDbFn,
+  demoStateFn,
 } from "@/lib/admin-api";
 
 export const Route = createFileRoute("/admin/setup")({
-  loader: () => adminSetupStatusFn(),
+  loader: async () => {
+    const [status, demo] = await Promise.all([adminSetupStatusFn(), demoStateFn()]);
+    return { status, demo };
+  },
   component: AdminSetup,
 });
 
@@ -43,6 +48,7 @@ const CHECKLIST = [
   { key: "theme", label: "Choose fonts and accent", href: "/admin/theme" },
   { key: "order", label: "Place a test order", href: "/checkout" },
   { key: "database", label: "Connect your own database", href: "/admin/setup" },
+  { key: "demo", label: "Switch off the public demo before launch", href: "/admin/setup" },
 ] as const;
 
 function loadProgress(): string[] {
@@ -56,7 +62,7 @@ function loadProgress(): string[] {
 }
 
 function AdminSetup() {
-  const status = Route.useLoaderData();
+  const { status, demo } = Route.useLoaderData();
   const router = useRouter();
   const navigate = useNavigate();
 
@@ -78,6 +84,8 @@ function AdminSetup() {
 
   const [licenseKey, setLicenseKey] = useState("");
   const [licenseMessage, setLicenseMessage] = useState("");
+  const [demoPending, setDemoPending] = useState(false);
+  const [demoMessage, setDemoMessage] = useState("");
 
   function toggle(key: string) {
     const next = done.includes(key) ? done.filter((item) => item !== key) : [...done, key];
@@ -171,6 +179,18 @@ function AdminSetup() {
       return;
     }
     setLicenseMessage("License activated.");
+    await router.invalidate();
+  }
+
+  async function toggleDemo() {
+    setDemoPending(true);
+    setDemoMessage("");
+    const result = await adminSetDemoTourFn({ data: { enabled: !demo.enabled } });
+    setDemoPending(false);
+    if (!result.ok) {
+      setDemoMessage(result.error);
+      return;
+    }
     await router.invalidate();
   }
 
@@ -423,6 +443,36 @@ function AdminSetup() {
             ? "Direct Google OAuth is configured. The button is live on /account; guest checkout still works without an account."
             : "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, then add <your-domain>/api/auth/google/callback as an authorised redirect URI in Google Cloud Console. Until then, shoppers can use email/password or continue as guest."}
         </p>
+      </AdminCard>
+
+      <AdminCard
+        title="Public demo tour"
+        description="Control whether visitors can open the read-only admin walkthrough."
+        action={
+          <AdminBadge tone={demo.enabled ? "green" : "amber"}>
+            {demo.enabled ? "ON" : "OFF"}
+          </AdminBadge>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-muted-foreground">
+            Any visitor can open a read-only admin while this is on. Turn it off before launch.
+          </p>
+          <Button
+            type="button"
+            onClick={toggleDemo}
+            disabled={demoPending}
+            variant="outline"
+            className="rounded-none text-[10px] uppercase tracking-[0.08em]"
+          >
+            {demoPending
+              ? "Saving…"
+              : demo.enabled
+                ? "Turn off public demo"
+                : "Turn on public demo"}
+          </Button>
+          {demoMessage && <AdminNote tone="error">{demoMessage}</AdminNote>}
+        </div>
       </AdminCard>
 
       <AdminCard

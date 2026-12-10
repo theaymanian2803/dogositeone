@@ -12,12 +12,14 @@ vi.mock("@tanstack/react-start/server", () => ({
 
 import {
   createCustomer,
+  createDemoSession,
   createOwner,
   createSession,
+  assertNotDemo,
   requireAdmin,
   requireStaff,
 } from "@/server/auth";
-import { createDb } from "@/server/db";
+import { createDb, ensureDatabase } from "@/server/db";
 
 const clients: Client[] = [];
 const makeDb = () => {
@@ -60,5 +62,27 @@ describe("admin route protection", () => {
     cookieState.token = customerSession.token;
     await expect(requireAdmin(db)).rejects.toMatchObject({ status: 403 });
     await expect(requireStaff(db)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("allows demo reads but refuses demo writes", async () => {
+    const db = makeDb();
+    await ensureDatabase(db, { seed: false });
+    const { token } = await createDemoSession(db);
+    cookieState.token = token;
+
+    const demoUser = await requireAdmin(db);
+
+    expect(demoUser).toMatchObject({ id: "demo", role: "admin", demo: true });
+    expect(() => assertNotDemo(demoUser)).toThrow(expect.objectContaining({ status: 403 }));
+  });
+
+  it("does not refuse writes for a real admin", async () => {
+    const db = makeDb();
+    const owner = await createOwner(db, {
+      email: "writable-owner@petpals.test",
+      password: "a-strong-password",
+    });
+
+    expect(() => assertNotDemo(owner)).not.toThrow();
   });
 });

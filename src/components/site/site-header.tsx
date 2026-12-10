@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Heart, LayoutDashboard, Search, ShoppingBag, User } from "lucide-react";
 
 import { WhatsAppFloat } from "@/components/site/whatsapp-order";
+import { DemoButton } from "@/components/site/demo-button";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/lib/cart";
 import { useT } from "@/lib/locale";
@@ -100,6 +101,7 @@ export function SiteHeader({
                 </Link>
               </Button>
             )}
+            <DemoButton isStaff={isStaff} />
             <Button asChild variant="ghost" size="icon" aria-label="Search the collection">
               <Link to="/" hash="shop">
                 <Search className="size-[19px]" />

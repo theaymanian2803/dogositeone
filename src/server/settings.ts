@@ -56,3 +56,8 @@ export async function getRawSetting(client: Client, key: string): Promise<unknow
     return String(value);
   }
 }
+
+export async function demoTourEnabled(client: Client): Promise<boolean> {
+  if (process.env["DEMO_TOUR"] === "0") return false;
+  return (await getSettings(client)).store_demo.enabled !== false;
+}

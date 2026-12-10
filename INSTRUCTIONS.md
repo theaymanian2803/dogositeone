@@ -26,6 +26,10 @@ Optional: set `OWNER_SETUP_KEY` in the environment to require a setup key on tha
 
 The first admin visit starts a seven-step guided tour (dashboard → page controls → products → settings → setup). Finish or skip it; restart it any time from **Setup → Restart tour**.
 
+## Public admin demo
+
+Visitors can choose **See the admin** in the storefront header to walk through the real PetPals admin without signing in. The session is read-only and ends when the tour is closed or the visitor leaves the admin. Manage availability in **Admin → Setup** or set `DEMO_TOUR=0` to disable it for a deployment. The final card links to the PetPals store and hosting offer; buyers receive their activation key by email.
+
 ## 3. What you can control
 
 | Admin section       | What it controls                                                                                                            |

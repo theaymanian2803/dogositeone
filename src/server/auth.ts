@@ -9,6 +9,9 @@ export { hashPassword, verifyPassword } from "./password";
 export const SESSION_COOKIE = "pace_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 const SESSION_TTL_DAYS = 7;
+export const DEMO_USER_ID = "demo";
+export const DEMO_TOKEN_PREFIX = "demo_";
+export const DEMO_SESSION_TTL_SECONDS = 7200;
 
 export type Role = "admin" | "moderator" | "customer";
 
@@ -17,6 +20,7 @@ export type SessionUser = {
   email: string;
   name: string | null;
   role: Role;
+  demo?: boolean;
 };
 
 export class AuthError extends Error {
@@ -27,6 +31,17 @@ export class AuthError extends Error {
     this.name = "AuthError";
     this.status = status;
   }
+}
+
+export function isDemoToken(token: string | null): boolean {
+  return typeof token === "string" && token.startsWith(DEMO_TOKEN_PREFIX);
+}
+
+export function assertNotDemo(
+  user: SessionUser,
+  message = "This is a read-only demo. Activation in your own copy turns editing on.",
+): void {
+  if (user.demo) throw new AuthError(message, 403);
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -123,6 +138,24 @@ export async function createSession(
   return { token, expiresAt };
 }
 
+export async function createDemoSession(
+  client: Client,
+): Promise<{ token: string; expiresAt: string }> {
+  const now = new Date().toISOString();
+  await client.execute({
+    sql: "DELETE FROM sessions WHERE user_id = ? AND expires_at <= ?",
+    args: [DEMO_USER_ID, now],
+  });
+
+  const token = `${DEMO_TOKEN_PREFIX}${newSessionToken()}`;
+  const expiresAt = new Date(Date.now() + DEMO_SESSION_TTL_SECONDS * 1000).toISOString();
+  await client.execute({
+    sql: "INSERT INTO sessions (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, ?)",
+    args: [crypto.randomUUID(), DEMO_USER_ID, await hashToken(token), expiresAt],
+  });
+  return { token, expiresAt };
+}
+
 export async function getSessionUser(client: Client, token: string): Promise<SessionUser | null> {
   if (!token) return null;
   const tokenHash = await hashToken(token);
@@ -137,7 +170,21 @@ export async function getSessionUser(client: Client, token: string): Promise<Ses
     args: [tokenHash, new Date().toISOString()],
   });
   const row = result.rows[0];
-  if (!row) return null;
+  if (!row) {
+    if (!isDemoToken(token)) return null;
+    const demoSession = await client.execute({
+      sql: "SELECT user_id FROM sessions WHERE token_hash = ? AND user_id = ? AND expires_at > ?",
+      args: [tokenHash, DEMO_USER_ID, new Date().toISOString()],
+    });
+    if (!demoSession.rows[0]) return null;
+    return {
+      id: DEMO_USER_ID,
+      email: "demo@unc-code.demo",
+      name: "Demo visitor",
+      role: "admin",
+      demo: true,
+    };
+  }
   return {
     id: String(row["id"]),
     email: String(row["email"]),
@@ -152,13 +199,20 @@ export async function destroySession(client: Client, token: string): Promise<voi
   await client.execute({ sql: "DELETE FROM sessions WHERE token_hash = ?", args: [tokenHash] });
 }
 
-export function setSessionCookie(token: string): void {
+export async function endDemoSession(client: Client): Promise<void> {
+  const token = readSessionCookie();
+  if (token === null || !isDemoToken(token)) return;
+  await destroySession(client, token);
+  clearSessionCookie();
+}
+
+export function setSessionCookie(token: string, maxAgeSeconds = SESSION_TTL_SECONDS): void {
   setCookie(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: import.meta.env.PROD,
     path: "/",
-    maxAge: SESSION_TTL_SECONDS,
+    maxAge: maxAgeSeconds,
   });
 }
 

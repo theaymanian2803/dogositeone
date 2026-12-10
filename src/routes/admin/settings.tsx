@@ -22,6 +22,7 @@ import type {
   DeliveryZone,
   StoreBranding,
   StoreContact,
+  StoreDemo,
   StoreFooter,
   StoreLocale,
   StoreMegamenu,
@@ -59,8 +60,70 @@ function AdminSettings() {
       <ReviewsCard initial={settings.store_reviews} />
       <PopupCard initial={settings.store_popup} />
       <MegamenuCard initial={settings.store_megamenu} />
+      <DemoCard initial={settings.store_demo} />
       <FooterCard initial={settings.store_footer} />
     </div>
+  );
+}
+
+function DemoCard({ initial }: { initial: StoreDemo }) {
+  const [form, setForm] = useState(initial);
+  const { save, message, tone, pending } = useSaveSetting();
+  return (
+    <AdminCard
+      title="Public demo tour"
+      description="Let visitors explore a read-only admin walkthrough and add sales links to its final card."
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save("store_demo", form);
+        }}
+        className="space-y-4"
+      >
+        <label className="flex items-start gap-2 text-xs">
+          <input
+            type="checkbox"
+            checked={form.enabled}
+            onChange={(event) => setForm({ ...form, enabled: event.target.checked })}
+            className="mt-0.5"
+          />
+          <span>
+            <span className="font-semibold">Public demo tour</span>
+            <span className="block text-muted-foreground">
+              Visitors can open the admin walkthrough without signing in.
+            </span>
+          </span>
+        </label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <AdminField
+            label="Buy this store URL"
+            hint="Leave blank to use this store's product page (/store/<LICENSE_PRODUCT>)."
+          >
+            <input
+              type="url"
+              value={form.purchaseUrl}
+              onChange={(event) => setForm({ ...form, purchaseUrl: event.target.value })}
+              className={inputClass}
+              placeholder="https://…"
+            />
+          </AdminField>
+          <AdminField
+            label="Hosting offer URL"
+            hint="Leave blank to use the hosting page (/hosting)."
+          >
+            <input
+              type="url"
+              value={form.hostingUrl}
+              onChange={(event) => setForm({ ...form, hostingUrl: event.target.value })}
+              className={inputClass}
+              placeholder="https://…"
+            />
+          </AdminField>
+        </div>
+        <Footer {...{ message, tone, pending }} />
+      </form>
+    </AdminCard>
   );
 }
 

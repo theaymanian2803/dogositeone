@@ -1,4 +1,5 @@
 export const ONBOARDING_KEY = "pace_onboarded";
+export const ONBOARDING_RESTART_EVENT = "pace:onboarding-restart";
 
 export type TourStep = {
   id: string;
@@ -6,6 +7,8 @@ export type TourStep = {
   body: string;
   href: string | null;
   target: string | null;
+  /** Renders the activation form inside the card. */
+  panel?: "license";
 };
 
 export const TOUR_STEPS: TourStep[] = [
@@ -58,7 +61,20 @@ export const TOUR_STEPS: TourStep[] = [
     href: null,
     target: null,
   },
+  {
+    id: "activate",
+    title: "UNLOCK EDITING.",
+    body: "This PetPals preview is read-only. Paste the activation key for this domain to turn editing on.",
+    href: null,
+    target: null,
+    panel: "license",
+  },
 ];
+
+export function tourSteps(input: { demo: boolean; writeAllowed: boolean }): TourStep[] {
+  if (input.demo || !input.writeAllowed) return TOUR_STEPS;
+  return TOUR_STEPS.filter((step) => step.panel !== "license");
+}
 
 export function isOnboarded(): boolean {
   try {
@@ -82,4 +98,5 @@ export function restartOnboarding(): void {
   } catch {
     // ignore
   }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(ONBOARDING_RESTART_EVENT));
 }
