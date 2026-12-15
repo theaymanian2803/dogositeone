@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 
 import type { PageContent, PageSection } from "@/lib/cms";
+import { optimizeImageUrls } from "@/lib/image-url";
 import type { Order, Review } from "@/lib/commerce";
 import {
   validateCheckout,
@@ -12,6 +13,7 @@ import {
 import type { StoreSettings } from "@/lib/store-settings";
 import type { Product } from "@/lib/storefront";
 import {
+  AuthError,
   authenticate,
   clearSessionCookie,
   completePasswordReset,
@@ -22,7 +24,13 @@ import {
   requestPasswordReset,
   setSessionCookie,
 } from "@/server/auth";
-import { getProductDetail, listProducts, readProducts } from "@/server/catalog";
+import {
+  getProductDetail,
+  listProducts,
+  readProducts,
+  seedBrandList,
+  seedCategoryList,
+} from "@/server/catalog";
 import { getPage, listSections } from "@/server/cms";
 import {
   checkCoupon,
@@ -32,7 +40,9 @@ import {
   listWishlist,
   toggleWishlist,
 } from "@/server/commerce";
-import { ensureDatabase, getDb } from "@/server/db";
+import { ensureDatabase, getDb, readWithDefaults } from "@/server/db";
+import { defaultPageContent, defaultPageSections, defaultSettings } from "@/server/defaults";
+import { assertCheckoutOpen } from "@/server/license";
 import { getSettings } from "@/server/settings";
 import { CheckoutValidationError, DatabaseUnavailableError, placeOrder } from "@/server/orders";
 
@@ -57,48 +67,82 @@ async function currentUser() {
 
 /* Catalog ----------------------------------------------------------- */
 
-export const listProductsFn = createServerFn({ method: "GET" }).handler(async () => listProducts());
+export const listProductsFn = createServerFn({ method: "GET" }).handler(async () =>
+  optimizeImageUrls(await listProducts()),
+);
 
 export const getProductFn = createServerFn({ method: "GET" })
   .validator((data: { id: string }) => data)
-  .handler(async ({ data }) => getProductDetail(data.id));
+  .handler(async ({ data }) => optimizeImageUrls(await getProductDetail(data.id)));
 
-export const listSectionsFn = createServerFn({ method: "GET" }).handler(async () => {
-  const client = await getDb();
-  return listSections(client, { visibleOnly: true });
-});
+export const listSectionsFn = createServerFn({ method: "GET" }).handler(async () =>
+  optimizeImageUrls(
+    await readWithDefaults(
+      () => defaultPageSections.filter((section) => section.visible),
+      async () => listSections(await getDb(), { visibleOnly: true }),
+    ),
+  ),
+);
 
-export const listCategoriesFn = createServerFn({ method: "GET" }).handler(async () => {
-  const client = await getDb();
-  const { listCategories } = await import("@/server/catalog");
-  return listCategories(client);
-});
+export const listCategoriesFn = createServerFn({ method: "GET" }).handler(async () =>
+  optimizeImageUrls(
+    await readWithDefaults(
+      () => seedCategoryList(),
+      async () => {
+        const client = await getDb();
+        const { listCategories } = await import("@/server/catalog");
+        return listCategories(client);
+      },
+    ),
+  ),
+);
 
-export const listBrandsFn = createServerFn({ method: "GET" }).handler(async () => {
-  const client = await getDb();
-  const { listBrands } = await import("@/server/catalog");
-  return listBrands(client);
-});
+export const listBrandsFn = createServerFn({ method: "GET" }).handler(async () =>
+  optimizeImageUrls(
+    await readWithDefaults(
+      () => seedBrandList(),
+      async () => {
+        const client = await getDb();
+        const { listBrands } = await import("@/server/catalog");
+        return listBrands(client);
+      },
+    ),
+  ),
+);
 
 export const listStoreReviewsFn = createServerFn({ method: "GET" }).handler(
-  async (): Promise<Review[]> => {
-    const client = await getDb();
-    return listReviews(client, { approvedOnly: true });
-  },
+  async (): Promise<Review[]> =>
+    optimizeImageUrls(
+      await readWithDefaults<Review[]>(
+        () => [],
+        async () => listReviews(await getDb(), { approvedOnly: true }),
+      ),
+    ),
 );
 
 export const getPageFn = createServerFn({ method: "GET" })
   .validator((data: { pageKey: string }) => data)
-  .handler(async ({ data }) => {
-    const client = await getDb();
-    return getPage(client, data.pageKey);
-  });
+  .handler(async ({ data }) =>
+    optimizeImageUrls(
+      await readWithDefaults(
+        () => defaultPageContent(data.pageKey),
+        async () => getPage(await getDb(), data.pageKey),
+      ),
+    ),
+  );
 
-export const getStoreSettingsFn = createServerFn({ method: "GET" }).handler(async () => {
-  const client = await getDb();
-  await ensureDatabase(client);
-  return getSettings(client);
-});
+export const getStoreSettingsFn = createServerFn({ method: "GET" }).handler(async () =>
+  optimizeImageUrls(
+    await readWithDefaults(
+      () => defaultSettings,
+      async () => {
+        const client = await getDb();
+        await ensureDatabase(client);
+        return getSettings(client);
+      },
+    ),
+  ),
+);
 
 export const authOptionsFn = createServerFn({ method: "GET" }).handler(async () => {
   const { googleConfigured } = await import("@/lib/google-oauth.server");
@@ -152,6 +196,7 @@ export const createOrderFn = createServerFn({ method: "POST" })
     try {
       const client = await getDb();
       const user = await currentUser();
+      await assertCheckoutOpen();
       const result = await placeOrder({ ...data, ...(user ? { userId: user.id } : {}) }, client);
       return {
         ok: true as const,
@@ -162,6 +207,9 @@ export const createOrderFn = createServerFn({ method: "POST" })
     } catch (error) {
       if (error instanceof CheckoutValidationError) {
         return { ok: false as const, errors: error.errors };
+      }
+      if (error instanceof AuthError) {
+        return { ok: false as const, errors: [{ field: "form", message: error.message }] };
       }
       if (error instanceof DatabaseUnavailableError) {
         return {
@@ -298,10 +346,14 @@ export const toggleWishlistFn = createServerFn({ method: "POST" })
 
 export const getProductReviewsFn = createServerFn({ method: "GET" })
   .validator((data: { productId: string }) => data)
-  .handler(async ({ data }): Promise<Review[]> => {
-    const client = await getDb();
-    return listReviews(client, { productId: data.productId, approvedOnly: true });
-  });
+  .handler(async ({ data }): Promise<Review[]> =>
+    optimizeImageUrls(
+      await readWithDefaults<Review[]>(
+        () => [],
+        async () => listReviews(await getDb(), { productId: data.productId, approvedOnly: true }),
+      ),
+    ),
+  );
 
 export const submitReviewFn = createServerFn({ method: "POST" })
   .validator(

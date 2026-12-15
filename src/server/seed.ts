@@ -1,6 +1,29 @@
 import type { Product } from "@/lib/storefront";
 
 /**
+ * Category rows for a fresh PetPals database. The scanner and the storefront
+ * both read this list, so an unreachable database still shows the same tiles.
+ */
+export const seedCategories = [
+  {
+    id: "cat-dogs",
+    name: "Dogs",
+    slug: "dogs",
+    image: "https://images.unsplash.com/photo-1552053831-71594a27632d?w=800&q=80",
+  },
+  {
+    id: "cat-cats",
+    name: "Cats",
+    slug: "cats",
+    image: "https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=800&q=80",
+  },
+  { id: "cat-foods", name: "Food", slug: "foods", image: "/products/biscuit.jpg" },
+  { id: "cat-groom", name: "Grooming", slug: "groom", image: "/products/groom.jpg" },
+  { id: "cat-bed", name: "Beds", slug: "bed", image: "/products/bed.jpg" },
+  { id: "cat-toys", name: "Toys", slug: "toys", image: "/products/bone.jpg" },
+];
+
+/**
  * Seed rows for a fresh PetPals database. Images use the stable files in
  * `public/products/` plus a few remote editorial shots; replace them from the
  * admin with the buyer's own product photography.

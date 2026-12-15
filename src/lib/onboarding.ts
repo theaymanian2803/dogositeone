@@ -7,7 +7,7 @@ export type TourStep = {
   body: string;
   href: string | null;
   target: string | null;
-  /** Renders the activation form inside the card. */
+  /** Renders a form inside the card instead of just text. */
   panel?: "license";
 };
 
@@ -64,7 +64,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: "activate",
     title: "UNLOCK EDITING.",
-    body: "This PetPals preview is read-only. Paste the activation key for this domain to turn editing on.",
+    body: "This install is not activated yet, so it is running as a read-only demo: you can open every screen, but nothing can be saved. Paste the activation key for this domain to turn editing on.",
     href: null,
     target: null,
     panel: "license",

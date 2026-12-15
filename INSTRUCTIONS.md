@@ -5,9 +5,10 @@ A sellable pet-supply storefront: TanStack Start + React 19 + Tailwind v4 + libS
 ## 1. Run it
 
 ```sh
-bun install
 bun run dev
 ```
+
+Dependencies install automatically on the first `bun run dev`; run `bun install` yourself if you prefer to fetch them up front.
 
 Open `http://localhost:8080`. The first page request creates `.data/petpals.db` and seeds the 13-product pet catalog, pages and homepage sections.
 
@@ -38,10 +39,10 @@ Visitors can choose **See the admin** in the storefront header to walk through t
 | Page controls       | homepage sections: hero, product grid, promo, banner, rich text, categories, lookbook, featured brand — reorder, hide, edit |
 | Pages               | About, Shipping, Returns, FAQ, Contact at `/pages/<key>`                                                                    |
 | Products            | full catalog CRUD, pricing, stock, images, care and suitability detail                                                      |
-| Categories / Brands | catalog taxonomy (Dogs, Cats, Food, Grooming, Beds, Toys by default)                                                       |
+| Categories / Brands | catalog taxonomy (Dogs, Cats, Food, Grooming, Beds, Toys by default)                                                        |
 | Orders              | order list, line items, status updates                                                                                      |
 | Reviews             | add, approve/unapprove, delete                                                                                              |
-| Coupons             | percentage/fixed discounts, minimums, usage caps, expiry                                                                     |
+| Coupons             | percentage/fixed discounts, minimums, usage caps, expiry                                                                    |
 | Customers           | accounts, roles (admin/moderator/customer), delete                                                                          |
 | Media               | image uploads stored in the database, served from `/api/media/:id`                                                          |
 | Theme               | display/body font pairing and accent colour                                                                                 |
@@ -157,3 +158,23 @@ bun run build
 ```
 
 Then sign in, edit a product, change a page section, place a test order and confirm it appears under Orders.
+
+## Deploy to Vercel (drag & drop)
+
+1. Create a free database at <https://turso.tech> and copy its `libsql://` URL and auth token.
+2. Put them in `.env` as `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`
+   (copy `.env.example` to `.env` first).
+3. Go to <https://vercel.com/drop> and drag in **the extracted folder** - the one that
+   contains `package.json`. Do not upload the zip itself.
+4. Vercel installs dependencies, builds and publishes the site. The build targets Vercel
+   automatically; no extra build flags are needed.
+5. In Vercel: Project -> Settings -> Environment Variables -> add the same two Turso
+   variables for Production, then Redeploy. Tables and sample data are created on the
+   first request, so no SQL needs to be run by hand.
+
+### Before going live
+
+- Sign in at `/admin/login` and change the seeded admin password
+  (default `admin@email.com` / `123456789`) under **Setup**.
+- Replace the sample photography in `public/` with real product images.
+- Fill in the brand, contact and shipping details under **Settings**.

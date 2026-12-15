@@ -9,7 +9,7 @@ export type R2Upload = {
   createdAt: string;
 };
 
-type R2Config = {
+export type R2Config = {
   accountId: string;
   bucket: string;
   accessKeyId: string;
@@ -18,7 +18,7 @@ type R2Config = {
   prefix: string;
 };
 
-function config(): R2Config | null {
+export function envR2Config(): R2Config | null {
   const accountId = process.env["R2_ACCOUNT_ID"] ?? "";
   const bucket = process.env["R2_BUCKET_NAME"] ?? "";
   const accessKeyId = process.env["R2_ACCESS_KEY_ID"] ?? "";
@@ -36,8 +36,8 @@ function config(): R2Config | null {
 }
 
 /** R2 is used only when every value is present; otherwise uploads stay in the database. */
-export function r2Configured(): boolean {
-  return config() !== null;
+export function r2Configured(config: R2Config | null = envR2Config()): boolean {
+  return config !== null;
 }
 
 function awsClient(settings: R2Config): AwsClient {
@@ -57,8 +57,10 @@ function objectKey(prefix: string, mime: string): string {
 }
 
 /** Uploads a base64 data URL to R2 and returns its public URL. */
-export async function uploadImageToR2(dataUrl: string): Promise<R2Upload> {
-  const settings = config();
+export async function uploadImageToR2(
+  dataUrl: string,
+  settings: R2Config | null = envR2Config(),
+): Promise<R2Upload> {
   if (!settings) throw new Error("Cloudflare R2 is not configured.");
   const { mime, bytes } = parseDataUrl(dataUrl);
   const payload = new Uint8Array(bytes.byteLength);
@@ -98,8 +100,10 @@ export async function uploadImageToR2(dataUrl: string): Promise<R2Upload> {
 }
 
 /** Safe-to-expose status for the admin settings screen. */
-export function r2Status(): { configured: boolean; publicDomain: string } {
-  const settings = config();
+export function r2Status(settings: R2Config | null = envR2Config()): {
+  configured: boolean;
+  publicDomain: string;
+} {
   return {
     configured: settings !== null,
     publicDomain: settings?.publicDomain ?? "",
@@ -114,8 +118,10 @@ export type R2ObjectEntry = {
 };
 
 /** Lists the images under this project's prefix, newest first. */
-export async function listR2Images(limit = 200): Promise<R2ObjectEntry[]> {
-  const settings = config();
+export async function listR2Images(
+  limit = 200,
+  settings: R2Config | null = envR2Config(),
+): Promise<R2ObjectEntry[]> {
   if (!settings) return [];
   const client = awsClient(settings);
   const query = `?list-type=2&prefix=${encodeURIComponent(`${settings.prefix}/`)}&max-keys=${Math.min(1000, Math.max(1, limit))}`;
@@ -141,8 +147,10 @@ export async function listR2Images(limit = 200): Promise<R2ObjectEntry[]> {
 }
 
 /** Removes one object. A missing object counts as deleted. */
-export async function deleteR2Object(key: string): Promise<void> {
-  const settings = config();
+export async function deleteR2Object(
+  key: string,
+  settings: R2Config | null = envR2Config(),
+): Promise<void> {
   if (!settings) throw new Error("Cloudflare R2 is not configured.");
   const client = awsClient(settings);
   const response = await client.fetch(

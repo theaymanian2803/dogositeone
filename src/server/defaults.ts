@@ -1,5 +1,13 @@
 export { defaultStoreSettings as defaultSettings } from "@/lib/store-settings";
 
+import {
+  pageContentFromStored,
+  type JsonValue,
+  type PageContent,
+  type PageSection,
+  type SectionType,
+} from "@/lib/cms";
+
 const heroImage =
   "https://images.unsplash.com/photo-1623387641168-d9803ddd3f35?q=80&w=1470&auto=format&fit=crop";
 
@@ -113,3 +121,28 @@ export const defaultPages: Array<{ key: string; title: string; body: string }> =
     body: "Questions about an order or a product? Write to hello@petpals.com or call 0694784176, Monday to Saturday, 9:00–18:00.",
   },
 ];
+
+/**
+ * The shipped homepage sections, shaped exactly as `listSections` returns them,
+ * so an unreachable database still renders the store instead of an error page.
+ */
+export const defaultPageSections: PageSection[] = defaultSections.map((section) => ({
+  id: `sec-${section.key}`,
+  key: section.key,
+  type: section.type as SectionType,
+  title: section.title,
+  subtitle: section.subtitle,
+  imageUrl: section.image,
+  visible: section.visible === 1,
+  sortOrder: section.sort,
+  config: section.config as Record<string, JsonValue>,
+}));
+
+/**
+ * A built-in page as `getPage` returns it. Built on demand: turning a body into
+ * blocks mints block ids, and a worker forbids random values at module scope.
+ */
+export function defaultPageContent(pageKey: string): PageContent | null {
+  const page = defaultPages.find((entry) => entry.key === pageKey);
+  return page ? pageContentFromStored(page.key, { title: page.title, body: page.body }) : null;
+}

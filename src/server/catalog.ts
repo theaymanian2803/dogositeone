@@ -1,8 +1,15 @@
 import type { Client } from "@libsql/client";
+import {
+  cleanBrandDesign,
+  cleanBrandInput,
+  DEFAULT_BRAND_DESIGN,
+  type BrandInput,
+} from "@/lib/brand-design";
+export type { Brand };
 
-import type { Product } from "@/lib/storefront";
+import type { Product, Brand } from "@/lib/storefront";
 import { ensureDatabase, getDb } from "./db";
-import { seedProducts } from "./seed";
+import { seedCategories, seedProducts } from "./seed";
 
 type ProductRow = {
   id: string;
@@ -296,7 +303,6 @@ export type Category = {
   image: string | null;
   productCount?: number;
 };
-export type Brand = { id: string; name: string; logoUrl: string | null; productCount?: number };
 
 export async function listCategories(client: Client): Promise<Category[]> {
   await ensureDatabase(client);
@@ -311,6 +317,17 @@ export async function listCategories(client: Client): Promise<Category[]> {
     slug: String(row["slug"]),
     image: row["image"] ? String(row["image"]) : null,
     productCount: Number(row["product_count"] ?? 0),
+  }));
+}
+
+/**
+ * The seeded category tiles, counted from the seed catalog. Shown when the
+ * database is unreachable so the homepage keeps its categories section.
+ */
+export function seedCategoryList(): Category[] {
+  return seedCategories.map((category) => ({
+    ...category,
+    productCount: seedProducts.filter((product) => product.category === category.slug).length,
   }));
 }
 
@@ -350,44 +367,110 @@ export async function deleteCategory(client: Client, id: string): Promise<void> 
   await client.execute({ sql: "DELETE FROM categories WHERE id = ?", args: [id] });
 }
 
-export async function listBrands(client: Client): Promise<Brand[]> {
-  await ensureDatabase(client);
-  const result = await client.execute(
-    `SELECT b.id, b.name, b.logo_url, COUNT(p.id) AS product_count
-     FROM brands b LEFT JOIN products p ON p.brand = b.name AND p.active = 1
-     GROUP BY b.id ORDER BY b.name`,
-  );
-  return result.rows.map((row) => ({
+/** Maps one brand row (plus its product count) to the public shape. */
+export function mapBrandRow(row: Record<string, unknown>): Brand {
+  const design = cleanBrandDesign({
+    tagline: row["tagline"],
+    coverUrl: row["cover_url"],
+    cardLayout: row["card_layout"],
+    cardBackground: row["card_background"],
+    cardTextColor: row["card_text_color"],
+    cardMutedColor: row["card_muted_color"],
+    cardBandColor: row["card_band_color"],
+    cardOverlay: Number(row["card_overlay"] ?? DEFAULT_BRAND_DESIGN.cardOverlay),
+    cardAlign: row["card_align"],
+    cardTextPosition: row["card_text_position"],
+    linkUrl: row["link_url"],
+  });
+  return {
     id: String(row["id"]),
     name: String(row["name"]),
     logoUrl: row["logo_url"] ? String(row["logo_url"]) : null,
+    ...design,
     productCount: Number(row["product_count"] ?? 0),
+  };
+}
+
+export async function listBrands(client: Client): Promise<Brand[]> {
+  await ensureDatabase(client);
+  const result = await client.execute(
+    `SELECT b.*, COUNT(p.id) AS product_count
+     FROM brands b LEFT JOIN products p ON p.brand = b.name AND p.active = 1
+     GROUP BY b.id ORDER BY b.name`,
+  );
+  return result.rows.map((row) => mapBrandRow(row as unknown as Record<string, unknown>));
+}
+
+/**
+ * The brands the seed catalog uses, with the shipped card design. Shown when the
+ * database is unreachable so a brands section never renders empty.
+ */
+export function seedBrandList(): Brand[] {
+  const names = [
+    ...new Set(
+      seedProducts.map((product) => product.brand).filter((name): name is string => !!name),
+    ),
+  ];
+  return names.map((name) => ({
+    id: `seed-${name.toLowerCase()}`,
+    name,
+    logoUrl: null,
+    ...DEFAULT_BRAND_DESIGN,
+    productCount: seedProducts.filter((product) => product.brand === name).length,
   }));
 }
 
-export async function createBrand(
-  client: Client,
-  input: { name: string; logoUrl?: string | null },
-): Promise<void> {
-  const name = input.name.trim();
-  if (!name) throw new Error("Brand name is required.");
+export async function createBrand(client: Client, input: BrandInput): Promise<void> {
+  const { name, logoUrl, design } = cleanBrandInput(input);
   await ensureDatabase(client);
   await client.execute({
-    sql: "INSERT INTO brands (id, name, logo_url) VALUES (?, ?, ?)",
-    args: [crypto.randomUUID(), name, input.logoUrl || null],
+    sql: `INSERT INTO brands
+      (id, name, logo_url, tagline, cover_url, card_layout, card_background, card_text_color,
+       card_muted_color, card_band_color, card_overlay, card_align, card_text_position, link_url)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [
+      crypto.randomUUID(),
+      name,
+      logoUrl,
+      design.tagline,
+      design.coverUrl,
+      design.cardLayout,
+      design.cardBackground,
+      design.cardTextColor,
+      design.cardMutedColor,
+      design.cardBandColor,
+      design.cardOverlay,
+      design.cardAlign,
+      design.cardTextPosition,
+      design.linkUrl,
+    ],
   });
 }
 
-export async function updateBrand(
-  client: Client,
-  id: string,
-  input: { name: string; logoUrl?: string | null },
-): Promise<void> {
-  const name = input.name.trim();
-  if (!name) throw new Error("Brand name is required.");
+export async function updateBrand(client: Client, id: string, input: BrandInput): Promise<void> {
+  const { name, logoUrl, design } = cleanBrandInput(input);
   await client.execute({
-    sql: "UPDATE brands SET name = ?, logo_url = ? WHERE id = ?",
-    args: [name, input.logoUrl || null, id],
+    sql: `UPDATE brands SET
+      name = ?, logo_url = ?, tagline = ?, cover_url = ?, card_layout = ?, card_background = ?,
+      card_text_color = ?, card_muted_color = ?, card_band_color = ?, card_overlay = ?,
+      card_align = ?, card_text_position = ?, link_url = ?
+      WHERE id = ?`,
+    args: [
+      name,
+      logoUrl,
+      design.tagline,
+      design.coverUrl,
+      design.cardLayout,
+      design.cardBackground,
+      design.cardTextColor,
+      design.cardMutedColor,
+      design.cardBandColor,
+      design.cardOverlay,
+      design.cardAlign,
+      design.cardTextPosition,
+      design.linkUrl,
+      id,
+    ],
   });
 }
 

@@ -10,7 +10,13 @@ import {
 } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
 import { adminSaveSettingFn, adminSettingsFn } from "@/lib/admin-api";
-import { THEME_FONTS, THEME_FONT_FAMILIES, type StoreTheme } from "@/lib/store-settings";
+import {
+  THEME_FONTS,
+  THEME_FONT_FAMILIES,
+  defaultStoreSettings,
+  type StoreTheme,
+} from "@/lib/store-settings";
+import { normaliseTheme, parseColorInput, readableInk } from "@/lib/theme";
 
 export const Route = createFileRoute("/admin/theme")({
   loader: () => adminSettingsFn(),
@@ -28,9 +34,28 @@ function AdminTheme() {
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
+    const accent = parseColorInput(form.accent);
+    if (accent === null) {
+      setTone("error");
+      setMessage("Accent: hex expected, e.g. #ea8a3a.");
+      return;
+    }
+    const ink = parseColorInput(form.ink);
+    if (ink === null) {
+      setTone("error");
+      setMessage("Body ink: hex expected, e.g. #0e1216.");
+      return;
+    }
+    if (ink && readableInk(ink) !== ink) {
+      setTone("error");
+      setMessage("Body ink is too pale on white (under 4.5:1). Pick a darker colour.");
+      return;
+    }
+    const next: StoreTheme = { ...form, accent, ink };
+    setForm(next);
     setPending(true);
     setMessage("");
-    const result = await adminSaveSettingFn({ data: { key: "store_theme", value: form } });
+    const result = await adminSaveSettingFn({ data: { key: "store_theme", value: next } });
     setPending(false);
     if (!result.ok) {
       setTone("error");
@@ -38,7 +63,27 @@ function AdminTheme() {
       return;
     }
     setTone("success");
+    if (result.value) setForm(normaliseTheme(JSON.parse(result.value) as Partial<StoreTheme>));
     setMessage("Theme saved.");
+    await router.invalidate();
+  }
+
+  async function resetTheme() {
+    if (!window.confirm("Reset the fonts and colours to the template defaults?")) return;
+    setPending(true);
+    setMessage("");
+    const result = await adminSaveSettingFn({
+      data: { key: "store_theme", value: defaultStoreSettings.store_theme },
+    });
+    setPending(false);
+    if (!result.ok) {
+      setTone("error");
+      setMessage(result.error);
+      return;
+    }
+    setTone("success");
+    if (result.value) setForm(normaliseTheme(JSON.parse(result.value) as Partial<StoreTheme>));
+    setMessage("Theme reset to the defaults.");
     await router.invalidate();
   }
 
@@ -100,7 +145,7 @@ function AdminTheme() {
                 </select>
               </AdminField>
             </div>
-            <AdminField label="Accent colour">
+            <AdminField label="Accent colour" hint="Hover states, links and highlights. Hex only.">
               <div className="flex items-center gap-2">
                 <input
                   type="color"
@@ -115,14 +160,43 @@ function AdminTheme() {
                 />
               </div>
             </AdminField>
-            {message && <AdminNote tone={tone}>{message}</AdminNote>}
-            <Button
-              type="submit"
-              disabled={pending}
-              className="rounded-none bg-foreground text-[10px] uppercase text-background hover:bg-hot-pink hover:text-foreground"
+            <AdminField
+              label="Body ink"
+              hint="Headings and body text. Too pale for the white ground falls back on save."
             >
-              {pending ? "Saving…" : "Save theme"}
-            </Button>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={form.ink}
+                  onChange={(event) => setForm({ ...form, ink: event.target.value })}
+                  className="h-10 w-14 border border-border bg-background p-1"
+                />
+                <input
+                  value={form.ink}
+                  onChange={(event) => setForm({ ...form, ink: event.target.value })}
+                  className={inputClass}
+                />
+              </div>
+            </AdminField>
+            {message && <AdminNote tone={tone}>{message}</AdminNote>}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="submit"
+                disabled={pending}
+                className="rounded-none bg-foreground text-[10px] uppercase text-background hover:bg-hot-pink hover:text-foreground"
+              >
+                {pending ? "Saving…" : "Save theme"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pending}
+                onClick={resetTheme}
+                className="rounded-none border-foreground text-[10px] uppercase tracking-[0.08em]"
+              >
+                Reset to defaults
+              </Button>
+            </div>
           </form>
         </AdminCard>
 
@@ -131,6 +205,7 @@ function AdminTheme() {
             className="border border-border p-6"
             style={{
               fontFamily: `"${form.bodyFont}", sans-serif`,
+              color: form.ink,
               ["--preview-accent" as string]: form.accent,
             }}
           >

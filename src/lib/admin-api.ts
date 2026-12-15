@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import type { BrandInput } from "@/lib/brand-design";
 
 import type { PageBlock, PageContent, PageLayout, PageSection } from "@/lib/cms";
 import type { Coupon, CouponInput, Customer, Order, OrderStatus, Review } from "@/lib/commerce";
@@ -12,8 +13,8 @@ import {
   authenticate,
   clearSessionCookie,
   countAdmins,
-  createDemoSession,
   createOwner,
+  createDemoSession,
   createSession,
   destroySession,
   endDemoSession,
@@ -75,7 +76,14 @@ import {
 import { ensureDatabase, getDb, readDbConfig, testTursoConnection } from "@/server/db";
 import { activateLicense, clearGrant, getLicenseStatus, requireLicense } from "@/server/license";
 import { deleteMediaEntry, listAllMedia, saveMedia, type MediaEntry } from "@/server/media";
-import { r2Status } from "@/server/r2";
+import {
+  candidateR2Config,
+  clearR2Credentials,
+  r2CredentialStatus,
+  saveR2Credentials,
+  testR2Config,
+  type R2CredentialsInput,
+} from "@/server/r2-credentials";
 import { resolveMediaStorage } from "@/lib/media-storage";
 import {
   changeCredentials,
@@ -89,8 +97,11 @@ import {
   defaultStoreSettings,
   type StoreSettings as StoreSettingsShape,
 } from "@/lib/store-settings";
+import { normaliseSetting } from "@/lib/setting-normalise";
 
 type MutationResult = { ok: true } | { ok: false; error: string };
+/** `value` is the normalised setting as JSON so the admin form can re-seed from it. */
+export type AdminSettingResult = { ok: true; value: string } | { ok: false; error: string };
 
 function failure(error: unknown): { ok: false; error: string } {
   return { ok: false, error: error instanceof Error ? error.message : "Something went wrong." };
@@ -456,7 +467,7 @@ export const adminBrandsFn = createServerFn({ method: "GET" }).handler(
 );
 
 export const adminSaveBrandFn = createServerFn({ method: "POST" })
-  .validator((data: { id?: string; name: string; logoUrl?: string | null }) => data)
+  .validator((data: BrandInput & { id?: string }) => data)
   .handler(async ({ data }): Promise<MutationResult> => {
     try {
       const { client } = await writeContext();
@@ -492,15 +503,60 @@ export const adminMediaFn = createServerFn({ method: "GET" }).handler(
 export const adminMediaStorageFn = createServerFn({ method: "GET" }).handler(async () => {
   const { client } = await adminContext();
   const settings = await getSettings(client);
-  const status = r2Status();
+  const status = await r2CredentialStatus(client);
   const mode = settings.store_media.storage;
   return {
     mode,
+    source: status.source,
     configured: status.configured,
     publicDomain: status.publicDomain,
+    bucket: status.bucket,
+    stored: status.stored,
     active: resolveMediaStorage(mode, status.configured),
   };
 });
+
+export const adminTestR2Fn = createServerFn({ method: "POST" })
+  .validator((data: R2CredentialsInput) => data)
+  .handler(
+    async ({ data }): Promise<{ ok: true; objects: number } | { ok: false; error: string }> => {
+      try {
+        const { client } = await adminContext();
+        const config = await candidateR2Config(client, data);
+        const objects = await testR2Config(config);
+        return { ok: true, objects };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : "Connection failed." };
+      }
+    },
+  );
+
+export const adminSaveR2Fn = createServerFn({ method: "POST" })
+  .validator((data: R2CredentialsInput) => data)
+  .handler(
+    async ({
+      data,
+    }): Promise<
+      | { ok: true; status: Awaited<ReturnType<typeof r2CredentialStatus>> }
+      | { ok: false; error: string }
+    > => {
+      try {
+        const { client } = await writeContext();
+        await saveR2Credentials(client, data);
+        return { ok: true, status: await r2CredentialStatus(client) };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : "Could not save." };
+      }
+    },
+  );
+
+export const adminClearR2Fn = createServerFn({ method: "POST" }).handler(
+  async (): Promise<{ ok: true; status: Awaited<ReturnType<typeof r2CredentialStatus>> }> => {
+    const { client } = await writeContext();
+    await clearR2Credentials(client);
+    return { ok: true, status: await r2CredentialStatus(client) };
+  },
+);
 export const adminUploadMediaFn = createServerFn({ method: "POST" })
   .validator((data: { dataUrl: string }) => data)
   .handler(async ({ data }) => {
@@ -618,12 +674,13 @@ export const adminSettingsFn = createServerFn({ method: "GET" }).handler(
 
 export const adminSaveSettingFn = createServerFn({ method: "POST" })
   .validator((data: { key: keyof StoreSettings; value: unknown }) => data)
-  .handler(async ({ data }): Promise<MutationResult> => {
+  .handler(async ({ data }): Promise<AdminSettingResult> => {
     try {
       if (!(data.key in defaultStoreSettings)) throw new Error("Unknown setting.");
+      const value = normaliseSetting(data.key as keyof StoreSettingsShape, data.value);
       const { client } = await writeContext();
-      await setSetting(client, data.key, data.value);
-      return { ok: true };
+      await setSetting(client, data.key, value);
+      return { ok: true, value: JSON.stringify(value) };
     } catch (error) {
       return failure(error);
     }

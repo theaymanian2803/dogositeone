@@ -7,16 +7,20 @@ import {
   AdminField,
   AdminNote,
   AdminPageHeader,
+  ImageField,
   inputClass,
   textareaClass,
 } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
 import {
+  adminClearR2Fn,
   adminEmailStatusFn,
   adminMediaStorageFn,
+  adminSaveR2Fn,
   adminSaveSettingFn,
   adminSendTestEmailFn,
   adminSettingsFn,
+  adminTestR2Fn,
 } from "@/lib/admin-api";
 import type {
   DeliveryZone,
@@ -210,27 +214,112 @@ function EmailCard({
   );
 }
 
+type R2Status = Awaited<ReturnType<typeof adminMediaStorageFn>>;
+
 function MediaCard({ initial }: { initial: { storage: "auto" | "r2" | "database" } }) {
   const [mode, setMode] = useState(initial.storage);
-  const [status, setStatus] = useState<{
-    configured: boolean;
-    publicDomain: string;
-  } | null>(null);
+  const [status, setStatus] = useState<R2Status | null>(null);
+  const [form, setForm] = useState({
+    accountId: "",
+    bucket: "",
+    accessKeyId: "",
+    secretAccessKey: "",
+    publicDomain: "",
+    prefix: "",
+  });
+  const [r2Message, setR2Message] = useState("");
+  const [r2Tone, setR2Tone] = useState<"success" | "error">("success");
+  const [r2Pending, setR2Pending] = useState(false);
   const { save, message, tone, pending } = useSaveSetting();
+
+  async function refresh() {
+    const value = await adminMediaStorageFn();
+    setStatus(value);
+    setForm((current) => ({
+      ...current,
+      accountId: value.stored?.accountId ?? "",
+      bucket: value.stored?.bucket ?? "",
+      publicDomain: value.stored?.publicDomain ?? "",
+      prefix: value.stored?.prefix ?? "",
+      accessKeyId: "",
+      secretAccessKey: "",
+    }));
+  }
 
   useEffect(() => {
     let active = true;
     adminMediaStorageFn()
       .then((value) => {
-        if (active) setStatus({ configured: value.configured, publicDomain: value.publicDomain });
+        if (!active) return;
+        setStatus(value);
+        setForm((current) => ({
+          ...current,
+          accountId: value.stored?.accountId ?? "",
+          bucket: value.stored?.bucket ?? "",
+          publicDomain: value.stored?.publicDomain ?? "",
+          prefix: value.stored?.prefix ?? "",
+        }));
       })
       .catch(() => {
-        if (active) setStatus({ configured: false, publicDomain: "" });
+        if (active) setStatus(null);
       });
     return () => {
       active = false;
     };
   }, []);
+
+  async function saveCredentials() {
+    setR2Pending(true);
+    setR2Message("");
+    const result = await adminSaveR2Fn({ data: form });
+    setR2Pending(false);
+    if (!result.ok) {
+      setR2Tone("error");
+      setR2Message(result.error);
+      return;
+    }
+    await refresh();
+    setR2Tone("success");
+    setR2Message("Credentials saved and verified against the bucket.");
+  }
+
+  async function testConnection() {
+    setR2Pending(true);
+    setR2Message("");
+    const result = await adminTestR2Fn({ data: form });
+    setR2Pending(false);
+    if (!result.ok) {
+      setR2Tone("error");
+      setR2Message(result.error);
+      return;
+    }
+    setR2Tone("success");
+    setR2Message(`Connection works — sample objects found: ${result.objects}.`);
+  }
+
+  async function clearCredentials() {
+    if (
+      !window.confirm(
+        "Remove the admin-saved R2 credentials and use environment variables instead?",
+      )
+    ) {
+      return;
+    }
+    setR2Pending(true);
+    setR2Message("");
+    await adminClearR2Fn();
+    setR2Pending(false);
+    await refresh();
+    setR2Tone("success");
+    setR2Message("Admin credentials removed. Environment variables are used if present.");
+  }
+
+  const sourceLabel =
+    status?.source === "admin"
+      ? "Saved in the admin."
+      : status?.source === "env"
+        ? "Using server environment variables."
+        : "Not configured.";
 
   return (
     <AdminCard>
@@ -262,9 +351,119 @@ function MediaCard({ initial }: { initial: { storage: "auto" | "r2" | "database"
           {status === null
             ? "Checking the R2 configuration…"
             : status.configured
-              ? `Cloudflare R2 is configured. Public URLs come from ${status.publicDomain}.`
-              : "R2 keys are not set on this deployment. Keep Automatic or Database, or add the R2_* environment variables."}
+              ? `Cloudflare R2 is configured (${sourceLabel.toLowerCase()}). Public URLs come from ${status.publicDomain}.`
+              : "No R2 credentials yet. Media stays in the database until you add them below or on the server."}
         </AdminNote>
+
+        <div className="space-y-3 border-t border-border pt-4">
+          <div>
+            <h3 className="text-sm font-bold uppercase tracking-[0.08em]">
+              Cloudflare R2 credentials
+            </h3>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Paste your own R2 details here — no source code or server access needed. Keys are
+              stored in the database and never sent to the storefront. Leave a key blank to keep the
+              stored one.
+            </p>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <AdminField label="Account ID">
+              <input
+                value={form.accountId}
+                onChange={(event) => setForm({ ...form, accountId: event.target.value })}
+                placeholder="Cloudflare account ID"
+                className={inputClass}
+              />
+            </AdminField>
+            <AdminField label="Bucket">
+              <input
+                value={form.bucket}
+                onChange={(event) => setForm({ ...form, bucket: event.target.value })}
+                placeholder="petpals-media"
+                className={inputClass}
+              />
+            </AdminField>
+            <AdminField
+              label="Access Key ID"
+              {...(status?.stored?.hasAccessKey ? { hint: "Stored — leave blank to keep." } : {})}
+            >
+              <input
+                value={form.accessKeyId}
+                onChange={(event) => setForm({ ...form, accessKeyId: event.target.value })}
+                placeholder={status?.stored?.hasAccessKey ? "Stored" : "R2 token access key"}
+                autoComplete="off"
+                className={inputClass}
+              />
+            </AdminField>
+            <AdminField
+              label="Secret Access Key"
+              {...(status?.stored?.hasSecret ? { hint: "Stored — leave blank to keep." } : {})}
+            >
+              <input
+                type="password"
+                value={form.secretAccessKey}
+                onChange={(event) => setForm({ ...form, secretAccessKey: event.target.value })}
+                placeholder={status?.stored?.hasSecret ? "Stored" : "R2 token secret"}
+                autoComplete="new-password"
+                className={inputClass}
+              />
+            </AdminField>
+            <AdminField
+              label="Public domain"
+              hint="r2.dev URL or your media domain, no trailing slash."
+            >
+              <input
+                value={form.publicDomain}
+                onChange={(event) => setForm({ ...form, publicDomain: event.target.value })}
+                placeholder="https://pub-xxxx.r2.dev"
+                className={inputClass}
+              />
+            </AdminField>
+            <AdminField label="Prefix" hint="Folder for this site, e.g. petpals.">
+              <input
+                value={form.prefix}
+                onChange={(event) => setForm({ ...form, prefix: event.target.value })}
+                placeholder="petpals"
+                className={inputClass}
+              />
+            </AdminField>
+          </div>
+
+          {r2Message && <AdminNote tone={r2Tone}>{r2Message}</AdminNote>}
+
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              disabled={r2Pending}
+              onClick={saveCredentials}
+              className="rounded-none bg-foreground text-[10px] uppercase tracking-[0.08em] text-background hover:bg-hot-pink hover:text-foreground"
+            >
+              {r2Pending ? "Checking…" : "Save & test credentials"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={r2Pending}
+              onClick={testConnection}
+              className="rounded-none text-[10px] uppercase tracking-[0.08em]"
+            >
+              Test connection
+            </Button>
+            {status?.stored ? (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={r2Pending}
+                onClick={clearCredentials}
+                className="rounded-none text-[10px] uppercase tracking-[0.08em]"
+              >
+                Remove admin credentials
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
         <Footer {...{ message, tone, pending }} />
       </form>
     </AdminCard>
@@ -277,7 +476,7 @@ function useSaveSetting() {
   const [tone, setTone] = useState<"success" | "error">("success");
   const [pending, setPending] = useState(false);
 
-  async function save(key: string, value: unknown) {
+  async function save(key: string, value: unknown, onSaved?: (value: unknown) => void) {
     setPending(true);
     setMessage("");
     const result = await adminSaveSettingFn({ data: { key: key as never, value } });
@@ -287,6 +486,7 @@ function useSaveSetting() {
       setMessage(result.error);
       return;
     }
+    if (onSaved && result.value !== undefined) onSaved(JSON.parse(result.value));
     setTone("success");
     setMessage("Saved.");
     await router.invalidate();
@@ -319,40 +519,64 @@ function Footer({
 }
 
 function BrandingCard({ initial }: { initial: StoreBranding }) {
-  const [form, setForm] = useState(initial);
+  const [form, setForm] = useState<StoreBranding>({ ...initial, logoUrl: initial.logoUrl ?? "" });
   const { save, message, tone, pending } = useSaveSetting();
   return (
-    <AdminCard title="Branding" description="Name, logo text and the announcement bar.">
+    <AdminCard
+      title="Branding"
+      description="The store name, the header wordmark, the logo and the announcement bar."
+    >
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          void save("store_branding", form);
+          void save("store_branding", form, (value) => setForm(value as StoreBranding));
         }}
         className="space-y-4"
       >
-        <div className="grid gap-4 sm:grid-cols-3">
-          <AdminField label="Store name">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <AdminField label="Store name" hint="Page titles and the footer copyright.">
             <input
               value={form.name}
               onChange={(event) => setForm({ ...form, name: event.target.value })}
               className={inputClass}
             />
           </AdminField>
-          <AdminField label="Logo text">
+          <AdminField
+            label="Logo text"
+            hint="Header and footer wordmark. Blank uses the store name."
+          >
             <input
               value={form.logoText}
               onChange={(event) => setForm({ ...form, logoText: event.target.value })}
               className={inputClass}
             />
           </AdminField>
-          <AdminField label="Announcement">
+          <AdminField label="Announcement" hint="Shown only while navigation is enabled.">
             <input
               value={form.announcement}
               onChange={(event) => setForm({ ...form, announcement: event.target.value })}
               className={inputClass}
             />
           </AdminField>
+          <AdminField
+            label="Announcement (right)"
+            hint="Optional second slot, separated by a slash in the bar."
+          >
+            <input
+              value={form.announcementRight ?? ""}
+              onChange={(event) => setForm({ ...form, announcementRight: event.target.value })}
+              className={inputClass}
+            />
+          </AdminField>
         </div>
+        <ImageField
+          label="Logo image (optional — replaces the wordmark)"
+          value={form.logoUrl ?? ""}
+          onChange={(logoUrl) => setForm({ ...form, logoUrl })}
+        />
+        <AdminNote tone="muted">
+          Clear the image to show the logo text again. A dead image URL falls back to the wordmark.
+        </AdminNote>
         <Footer {...{ message, tone, pending }} />
       </form>
     </AdminCard>
@@ -710,11 +934,14 @@ function MegamenuCard({ initial }: { initial: StoreMegamenu }) {
   const [form, setForm] = useState(initial);
   const { save, message, tone, pending } = useSaveSetting();
   return (
-    <AdminCard title="Navigation" description="Header behaviour and the featured collection.">
+    <AdminCard
+      title="Announcement & navigation"
+      description="Controls the announcement bar and the full navigation."
+    >
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          void save("store_megamenu", form);
+          void save("store_megamenu", form, (value) => setForm(value as StoreMegamenu));
         }}
         className="space-y-4"
       >
@@ -726,42 +953,71 @@ function MegamenuCard({ initial }: { initial: StoreMegamenu }) {
           />{" "}
           Show the announcement bar and full navigation
         </label>
-        <AdminField label="Featured category">
-          <input
-            value={form.featuredCategory}
-            onChange={(event) => setForm({ ...form, featuredCategory: event.target.value })}
-            className={inputClass}
-            placeholder="dogs"
-          />
-        </AdminField>
+        <AdminNote tone="muted">
+          When this is off the store keeps its logo, the catalog and the contact page, so it is
+          never left without a way to reach the shop.
+        </AdminNote>
         <Footer {...{ message, tone, pending }} />
       </form>
     </AdminCard>
   );
 }
 
+function linkListFromJson(text: string, label: string): Array<{ label: string; href: string }> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(`${label} is not valid JSON. Nothing was saved.`);
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error(`${label} must be a JSON array of { "label", "href" } objects.`);
+  }
+  return parsed.map((item, index) => {
+    const entry = (item ?? {}) as Record<string, unknown>;
+    const entryLabel = typeof entry["label"] === "string" ? entry["label"].trim() : "";
+    const href = typeof entry["href"] === "string" ? entry["href"].trim() : "";
+    if (!entryLabel || !href) {
+      throw new Error(`${label} item ${index + 1} needs both a label and a link.`);
+    }
+    return { label: entryLabel, href };
+  });
+}
+
 function FooterCard({ initial }: { initial: StoreFooter }) {
   const [socials, setSocials] = useState(JSON.stringify(initial.socials, null, 2));
   const [links, setLinks] = useState(JSON.stringify(initial.companyLinks, null, 2));
   const [note, setNote] = useState(initial.note);
+  const [error, setError] = useState("");
   const { save, message, tone, pending } = useSaveSetting();
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setError("");
+    try {
+      const socialList = linkListFromJson(socials, "Social links");
+      const companyList = linkListFromJson(links, "Company links");
+      void save(
+        "store_footer",
+        { socials: socialList, companyLinks: companyList, note },
+        (value) => {
+          const saved = value as StoreFooter;
+          setSocials(JSON.stringify(saved.socials, null, 2));
+          setLinks(JSON.stringify(saved.companyLinks, null, 2));
+          setNote(saved.note);
+        },
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "That JSON is not valid.");
+    }
+  }
+
   return (
-    <AdminCard title="Footer" description="Social links and company links as JSON arrays.">
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          try {
-            void save("store_footer", {
-              socials: JSON.parse(socials),
-              companyLinks: JSON.parse(links),
-              note,
-            });
-          } catch {
-            void save("store_footer", initial);
-          }
-        }}
-        className="space-y-4"
-      >
+    <AdminCard
+      title="Footer"
+      description="Social icons and company links as JSON arrays. Icon labels also become the accessible names."
+    >
+      <form onSubmit={submit} className="space-y-4">
         <AdminField label="Social links (JSON)">
           <textarea
             value={socials}
@@ -785,6 +1041,7 @@ function FooterCard({ initial }: { initial: StoreFooter }) {
             className={inputClass}
           />
         </AdminField>
+        {error && <AdminNote tone="error">{error}</AdminNote>}
         <Footer {...{ message, tone, pending }} />
       </form>
     </AdminCard>

@@ -101,6 +101,8 @@ The first account is seeded as **`admin@email.com` / `123456789`**. Sign in at
 
 The Media page shows which backend is active, and the settings card shows whether R2 is configured on this deployment. The library lists both database media and the objects under this project's R2 prefix, tags each item **R2** or **DB**, and deleting an R2 image removes the object from the bucket.
 
+**R2 credentials in the admin (no source or server access).** A buyer can paste their own Cloudflare details in **Admin -> Settings -> Image storage**: account ID, bucket, access key, secret, public domain and prefix. **Save & test credentials** lists the bucket before storing anything, so a bad token never replaces a working configuration. The keys are stored in the database, are never sent to the storefront, and win over the `R2_*` environment variables; **Remove admin credentials** falls back to the env vars. Leave the access key or secret blank to keep the stored value. Full walkthrough: `CLOUDFLARE.md`.
+
 ## 5. First deploy checklist
 
 - [ ] `/` returns 200 and renders the seeded catalogue

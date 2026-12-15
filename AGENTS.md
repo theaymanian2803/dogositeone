@@ -54,3 +54,7 @@ A sellable TanStack Start pet-supply storefront with a libSQL (Turso / local SQL
 - Build with Bun (`bun install`, `bun run build`).
 - Keep the light-only visual language: white canvas, ink type, orange accent, Poppins.
 - Run `bun run test`, `bun run typecheck`, `bun run lint` and `bun run build` before shipping.
+
+## Playbook
+
+The canonical landing-page to storefront playbook is `C:\Users\PC\Desktop\workflow\PLAYBOOK.md`. This project keeps no local copy.

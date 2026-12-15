@@ -9,7 +9,8 @@ import {
 } from "@/lib/media-storage";
 import { getSettings } from "./settings";
 import { parseDataUrl } from "./image-data";
-import { deleteR2Object, listR2Images, r2Configured, uploadImageToR2 } from "./r2";
+import { deleteR2Object, listR2Images, uploadImageToR2 } from "./r2";
+import { resolveR2Config } from "./r2-credentials";
 
 export type MediaRecord = {
   id: string;
@@ -21,17 +22,18 @@ export type MediaRecord = {
 export async function saveMedia(client: Client, dataUrl: string): Promise<MediaRecord> {
   const settings = await getSettings(client);
   const mode: MediaStorageMode = settings.store_media?.storage ?? "auto";
-  const target = resolveMediaStorage(mode, r2Configured());
+  const { config } = await resolveR2Config(client);
+  const target = resolveMediaStorage(mode, Boolean(config));
 
   if (target === "unavailable") {
     throw new Error(
-      "Cloudflare R2 is selected but not configured. Add the R2_* environment variables or switch image storage to Database.",
+      "Cloudflare R2 is selected but not configured. Add your R2 credentials in Admin → Settings → Image storage, or switch image storage to Database.",
     );
   }
 
-  if (target === "r2") {
+  if (target === "r2" && config) {
     try {
-      return await uploadImageToR2(dataUrl);
+      return await uploadImageToR2(dataUrl, config);
     } catch (error) {
       if (mode !== "auto") throw error;
       console.error("[media] R2 upload failed, falling back to the database", error);
@@ -104,9 +106,10 @@ export async function listAllMedia(client: Client): Promise<MediaEntry[]> {
     createdAt: item.createdAt,
   }));
 
-  if (r2Configured()) {
+  const { config } = await resolveR2Config(client);
+  if (config) {
     try {
-      const objects = await listR2Images();
+      const objects = await listR2Images(200, config);
       entries.push(
         ...objects.map((object) => ({
           id: object.key,
@@ -127,7 +130,13 @@ export async function listAllMedia(client: Client): Promise<MediaEntry[]> {
 
 export async function deleteMediaEntry(client: Client, id: string): Promise<void> {
   if (isR2ObjectId(id)) {
-    await deleteR2Object(id);
+    const { config } = await resolveR2Config(client);
+    if (!config) {
+      throw new Error(
+        "Cloudflare R2 is not configured. Add your credentials in Admin → Settings → Image storage.",
+      );
+    }
+    await deleteR2Object(id, config);
     return;
   }
   await deleteMedia(client, id);

@@ -105,6 +105,109 @@ export function sectionUsesImage(type: SectionType): boolean {
   return IMAGE_SECTION_TYPES.includes(type);
 }
 
+/* Section buttons ----------------------------------------------------- */
+
+export type SectionCta = {
+  text: string;
+  link: string;
+  secondaryText: string;
+  secondaryLink: string;
+};
+
+type SectionCtaKeys = {
+  text: string;
+  link: string;
+  secondaryText: string;
+  secondaryLink: string;
+};
+
+const DEFAULT_CTA_KEYS: SectionCtaKeys = {
+  text: "cta_text",
+  link: "cta_link",
+  secondaryText: "secondary_cta_text",
+  secondaryLink: "secondary_cta_link",
+};
+
+export type SectionCtaFields = {
+  /** The type renders a second, outlined button. */
+  secondary: boolean;
+  /** Config keys, when the renderer uses a different pair. */
+  keys?: Partial<SectionCtaKeys>;
+};
+
+/** Which section types render a CTA. */
+export const SECTION_CTA_FIELDS: Partial<Record<SectionType, SectionCtaFields>> = {
+  hero: { secondary: false },
+  promo: { secondary: false },
+  custom_banner: { secondary: false },
+  featured_brand: { secondary: false },
+};
+
+const EMPTY_CTA: SectionCta = { text: "", link: "", secondaryText: "", secondaryLink: "" };
+
+/**
+ * The shipped button copy, mirroring the renderer's fallbacks so the admin
+ * field always shows the label the storefront actually renders.
+ */
+const SECTION_CTA_DEFAULTS: Partial<Record<SectionType, Partial<SectionCta>>> = {
+  hero: { text: "Shop the collection", link: "#shop" },
+  promo: { text: "Find your set", link: "#shop" },
+  custom_banner: { link: "#shop" },
+  featured_brand: { text: "Shop the brand", link: "#shop" },
+};
+
+/** The button fields the admin form should show, or null when the type has none. */
+export function sectionCtaFields(type: SectionType): SectionCtaFields | null {
+  return SECTION_CTA_FIELDS[type] ?? null;
+}
+
+function ctaKeys(type: SectionType): SectionCtaKeys {
+  return { ...DEFAULT_CTA_KEYS, ...(SECTION_CTA_FIELDS[type]?.keys ?? {}) };
+}
+
+export function sectionCtaDefaults(type: SectionType): SectionCta {
+  return { ...EMPTY_CTA, ...(SECTION_CTA_DEFAULTS[type] ?? {}) };
+}
+
+/**
+ * The values a section renders: a stored string wins (an empty one hides the
+ * button), a missing key falls back to the shipped copy.
+ */
+export function sectionCtaValues(config: Record<string, JsonValue>, type: SectionType): SectionCta {
+  const defaults = sectionCtaDefaults(type);
+  const keys = ctaKeys(type);
+  const read = (key: string, fallback: string): string => {
+    const value = config[key];
+    return typeof value === "string" ? value : fallback;
+  };
+  return {
+    text: read(keys.text, defaults.text),
+    link: read(keys.link, defaults.link),
+    secondaryText: read(keys.secondaryText, defaults.secondaryText),
+    secondaryLink: read(keys.secondaryLink, defaults.secondaryLink),
+  };
+}
+
+/** Writes the admin's button copy into a section config. */
+export function withSectionCta(
+  config: Record<string, JsonValue>,
+  type: SectionType,
+  cta: SectionCta,
+): Record<string, JsonValue> {
+  const fields = sectionCtaFields(type);
+  if (!fields) return config;
+  const defaults = sectionCtaDefaults(type);
+  const keys = ctaKeys(type);
+  const next = { ...config };
+  next[keys.text] = cta.text.trim();
+  next[keys.link] = cleanLinkUrl(cta.link, defaults.link);
+  if (fields.secondary) {
+    next[keys.secondaryText] = cta.secondaryText.trim();
+    next[keys.secondaryLink] = cleanLinkUrl(cta.secondaryLink, defaults.secondaryLink);
+  }
+  return next;
+}
+
 /** Section id lists. `brands`/`categories`/`products`/`reviews` use these. */
 function configIdList(config: Record<string, JsonValue>, key: string): string[] {
   const value = config[key];
@@ -426,3 +529,82 @@ export const PAGE_KEYS = [
   { key: "faq", label: "FAQ" },
   { key: "contact", label: "Contact" },
 ] as const;
+
+/* Brand card columns ------------------------------------------------ */
+
+/** True only for image paths the renderer may load. */
+export function isSafeImageUrl(value: unknown): boolean {
+  const url = typeof value === "string" ? value.trim() : "";
+  return Boolean(url) && SAFE_IMAGE_URL.test(url);
+}
+
+/** True only for link targets the renderer may follow. */
+export function isSafeLinkUrl(value: unknown): boolean {
+  const url = typeof value === "string" ? value.trim() : "";
+  return Boolean(url) && SAFE_LINK_URL.test(url);
+}
+
+/* Brands grid --------------------------------------------------------- */
+
+export const BRAND_GRID_COLUMNS = [2, 3, 4, 5] as const;
+export type BrandGridColumns = (typeof BRAND_GRID_COLUMNS)[number];
+
+export const BRAND_GRID_ASPECTS = ["square", "portrait", "landscape", "auto"] as const;
+export type BrandGridAspect = (typeof BRAND_GRID_ASPECTS)[number];
+
+export type BrandGrid = {
+  columns: BrandGridColumns;
+  aspect: BrandGridAspect;
+  showCount: boolean;
+};
+
+/** Shipped shape of a Brands section; the admin overrides it per section. */
+export const DEFAULT_BRANDS_GRID: BrandGrid = {
+  columns: 4,
+  aspect: "portrait",
+  showCount: true,
+};
+
+/** Drops anything that is not a recognised grid token. */
+export function cleanBrandsGrid(input: unknown): BrandGrid {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return { ...DEFAULT_BRANDS_GRID };
+  }
+  const source = input as Record<string, unknown>;
+  const numeric = Number(source["columns"]);
+  const columns = BRAND_GRID_COLUMNS.find((value) => value === numeric);
+  const aspect = BRAND_GRID_ASPECTS.find((value) => value === source["aspect"]);
+  return {
+    columns: columns ?? DEFAULT_BRANDS_GRID.columns,
+    aspect: aspect ?? DEFAULT_BRANDS_GRID.aspect,
+    showCount:
+      typeof source["showCount"] === "boolean"
+        ? source["showCount"]
+        : DEFAULT_BRANDS_GRID.showCount,
+  };
+}
+
+export function brandsGridFromConfig(config: Record<string, JsonValue>): BrandGrid {
+  return cleanBrandsGrid(config["brands_grid"]);
+}
+
+/** True when a section still carries the shipped grid. */
+export function isBrandsGridDefault(grid: BrandGrid): boolean {
+  return (
+    grid.columns === DEFAULT_BRANDS_GRID.columns &&
+    grid.aspect === DEFAULT_BRANDS_GRID.aspect &&
+    grid.showCount === DEFAULT_BRANDS_GRID.showCount
+  );
+}
+
+/** Stores the grid, dropping it again when it matches the shipped default. */
+export function withBrandsGrid(
+  config: Record<string, JsonValue>,
+  grid: BrandGrid,
+): Record<string, JsonValue> {
+  const next = { ...config };
+  const clean = cleanBrandsGrid(grid);
+  if (isBrandsGridDefault(clean)) delete next["brands_grid"];
+  else next["brands_grid"] = clean as JsonValue;
+  return next;
+}

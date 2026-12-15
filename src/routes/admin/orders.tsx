@@ -49,10 +49,11 @@ function AdminOrders() {
                   </div>
                   <p className="mt-2 text-xs font-semibold">{order.customerName}</p>
                   <p className="text-[11px] text-muted-foreground">
-                    {order.email} · {order.phone}
+                    {order.email ? `${order.email} · ` : ""}
+                    {order.phone}
                   </p>
                   <p className="text-[11px] text-muted-foreground">
-                    {order.address}, {order.city} {order.postalCode}, {order.country}
+                    {order.address}, {order.city} {order.postalCode}
                   </p>
                   {order.notes && (
                     <p className="mt-1 text-[11px] italic text-muted-foreground">“{order.notes}”</p>

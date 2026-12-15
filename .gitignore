@@ -36,3 +36,6 @@ dist-ssr
 .data/*
 !.data/.gitkeep
 .vercel/
+
+.vercel
+.env*

@@ -47,17 +47,52 @@ function isH3SwallowedErrorBody(body: string): boolean {
 // Hosting compresses every response at the edge. Never compress a body (gzip, brotli,
 // CompressionStream) or set content-encoding here or in a server route: the body gets encoded
 // twice and renders garbled.
+
+const IMAGE_FILE = /\.(?:avif|gif|ico|jpe?g|png|svg|webp)$/i;
+
+/**
+ * A page route must never be cached or an admin save looks broken for days.
+ * Only real files under /assets/ or an image extension get a long-lived cache;
+ * `/products/<id>` is a page, `/products/<id>.jpg` is a file.
+ */
+function withCachePolicy(request: Request, response: Response): Response {
+  if (request.method !== "GET") return response;
+
+  const url = new URL(request.url);
+  const contentType = response.headers.get("content-type") ?? "";
+  const headers = new Headers(response.headers);
+
+  if (contentType.includes("text/html")) {
+    headers.set("cache-control", "private, no-store");
+  } else if (url.pathname.startsWith("/assets/")) {
+    if (!headers.has("cache-control")) {
+      headers.set("cache-control", "public, max-age=31536000, immutable");
+    }
+  } else if (IMAGE_FILE.test(url.pathname) && !headers.has("cache-control")) {
+    headers.set("cache-control", "public, max-age=604800");
+  }
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      return withCachePolicy(request, await normalizeCatastrophicSsrResponse(response));
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {
         status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "private, no-store",
+        },
       });
     }
   },

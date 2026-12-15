@@ -15,9 +15,14 @@ export default defineConfig(({ command }) => ({
     transformer: "lightningcss",
   },
   resolve: {
-    alias: {
-      "@": fileURLToPath(new URL("./src", import.meta.url)),
-    },
+    alias: [
+      // Vercel's Linux runtime cannot load the Windows native binary that ships
+      // with the node libsql client; the HTTP client needs no native module.
+      ...(process.env["NITRO_PRESET"] === "vercel" || process.env["VERCEL"]
+        ? [{ find: /^@libsql\/client$/, replacement: "@libsql/client/web" }]
+        : []),
+      { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
+    ],
     dedupe: [
       "react",
       "react-dom",
@@ -55,7 +60,9 @@ export default defineConfig(({ command }) => ({
           nitro({
             // Cloudflare Workers by default. Vercel: NITRO_PRESET=vercel.
             // Cloudflare Pages: NITRO_PRESET=cloudflare-pages.
-            defaultPreset: process.env["NITRO_PRESET"] ?? "cloudflare-module",
+            defaultPreset:
+              process.env["NITRO_PRESET"] ??
+              (process.env["VERCEL"] ? "vercel" : "cloudflare-module"),
             cloudflare: { nodeCompat: true },
           }),
         ]

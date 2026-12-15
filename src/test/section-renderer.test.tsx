@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { SectionRenderer } from "@/components/site/section-renderer";
 import { CartProvider } from "@/lib/cart";
+import { DEFAULT_BRAND_DESIGN } from "@/lib/brand-design";
 import {
   SECTION_TYPES,
   sectionBrandId,
@@ -97,8 +98,14 @@ describe("section images reach the storefront", () => {
 
 describe("brand sections", () => {
   const brandList = [
-    { id: "brand-1", name: "Volt", logoUrl: "/api/media/volt", productCount: 3 },
-    { id: "brand-2", name: "Pace", logoUrl: null, productCount: 1 },
+    {
+      ...DEFAULT_BRAND_DESIGN,
+      id: "brand-1",
+      name: "Volt",
+      logoUrl: "/api/media/volt",
+      productCount: 3,
+    },
+    { ...DEFAULT_BRAND_DESIGN, id: "brand-2", name: "Pace", logoUrl: null, productCount: 1 },
   ];
 
   function renderWithBrands(instance: PageSection) {

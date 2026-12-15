@@ -3,9 +3,12 @@ import { createClient, type Client } from "@libsql/client";
 import { defaultPages, defaultSections, defaultSettings } from "./defaults";
 import { hashPassword } from "./password";
 import { COLUMN_MIGRATIONS, SCHEMA_SQL } from "./schema";
-import { seedProducts } from "./seed";
+import { seedCategories, seedProducts } from "./seed";
 
 export const DEFAULT_DB_URL = "file:.data/petpals.db";
+
+/** A `file:` database exists only where the process has a filesystem. */
+const LOCAL_DB_URL = /^file:/i;
 
 /** User-requested default owner. Rotate before a public launch. */
 export const DEFAULT_ADMIN_EMAIL = "admin@email.com";
@@ -22,11 +25,38 @@ export function createDb(url = process.env["TURSO_DATABASE_URL"] || DEFAULT_DB_U
   });
 }
 
+/**
+ * Why the database cannot be opened, phrased for the operator. A deployed
+ * worker refuses a `file:` URL outright (URL_SCHEME_NOT_SUPPORTED), so the
+ * local development default has to name the remote URL that is missing instead
+ * of leaking a driver error. Never echoes the URL itself.
+ */
+export function databaseFailureReason(
+  url = process.env["TURSO_DATABASE_URL"] || DEFAULT_DB_URL,
+): string {
+  return LOCAL_DB_URL.test(url)
+    ? "the configured database is a local file: URL, which a deployed runtime cannot open - set TURSO_DATABASE_URL to the Turso libsql:// URL"
+    : "the database refused the connection - check TURSO_DATABASE_URL and TURSO_AUTH_TOKEN";
+}
+
 let baseClient: Client | null = null;
+let baseClientError: Error | null = null;
 
 function getBaseClient(): Client {
-  if (!baseClient) baseClient = createDb();
-  return baseClient;
+  if (baseClient) return baseClient;
+  // Creating a client only parses the URL, so a failure is a configuration
+  // problem: remember it once instead of rethrowing on every read.
+  if (baseClientError) throw baseClientError;
+  try {
+    baseClient = createDb();
+    return baseClient;
+  } catch (error) {
+    baseClientError = new Error(`Database unavailable: ${databaseFailureReason()}.`, {
+      cause: error,
+    });
+    console.error(`[db] ${baseClientError.message}`);
+    throw baseClientError;
+  }
 }
 
 /** The bootstrap database (env config), used for runtime DB switching and grants. */
@@ -73,6 +103,29 @@ export async function getDb(): Promise<Client> {
     return customClient;
   }
   return getBaseClient();
+}
+
+const loggedFallbacks = new Set<string>();
+
+function logFallbackOnce(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  if (loggedFallbacks.has(message)) return;
+  loggedFallbacks.add(message);
+  console.error(`[db] ${message}`);
+}
+
+/**
+ * A storefront read must render even when the database cannot be opened or
+ * queried, so a failed read yields the seeded defaults instead of a 500.
+ * Writes are never wrapped: they have to fail loudly.
+ */
+export async function readWithDefaults<T>(fallback: () => T, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    logFallbackOnce(error);
+    return fallback();
+  }
 }
 
 export async function testTursoConnection(
@@ -229,26 +282,8 @@ async function seedCatalog(client: Client) {
 
   if (statements.length > 0) await client.batch(statements, "write");
 
-  const categories = [
-    {
-      id: "cat-dogs",
-      name: "Dogs",
-      slug: "dogs",
-      image: "https://images.unsplash.com/photo-1552053831-71594a27632d?w=800&q=80",
-    },
-    {
-      id: "cat-cats",
-      name: "Cats",
-      slug: "cats",
-      image: "https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=800&q=80",
-    },
-    { id: "cat-foods", name: "Food", slug: "foods", image: "/products/biscuit.jpg" },
-    { id: "cat-groom", name: "Grooming", slug: "groom", image: "/products/groom.jpg" },
-    { id: "cat-bed", name: "Beds", slug: "bed", image: "/products/bed.jpg" },
-    { id: "cat-toys", name: "Toys", slug: "toys", image: "/products/bone.jpg" },
-  ];
   await client.batch(
-    categories.map((category) => ({
+    seedCategories.map((category) => ({
       sql: "INSERT OR IGNORE INTO categories (id, name, slug, image) VALUES (?, ?, ?, ?)",
       args: [category.id, category.name, category.slug, category.image],
     })),

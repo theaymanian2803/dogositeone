@@ -3,6 +3,7 @@ import { ArrowDown, ArrowRight, ArrowUpRight, Sparkles } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
+  brandsGridFromConfig,
   sectionBrandId,
   sectionBrandIds,
   sectionCategoryIds,
@@ -12,6 +13,8 @@ import {
 } from "@/lib/cms";
 import { formatMoney, type Review } from "@/lib/commerce";
 import type { Brand, Collection, Product } from "@/lib/storefront";
+import { BrandCard } from "./brand-card";
+import { BRAND_CARD_ASPECT_CLASS, BRAND_GRID_COLUMN_CLASS } from "./brand-card-style";
 import { ProductGridSection } from "./product-grid-section";
 import { resolveSectionStyle } from "./section-style";
 
@@ -626,7 +629,7 @@ function FeaturedBrand({ section, brands }: { section: PageSection; brands: Bran
     brands.find((entry) => entry.id === sectionBrandId(section.config)) ??
     brands.find((entry) => entry.name === section.title) ??
     null;
-  const imageUrl = section.imageUrl || brand?.logoUrl || "";
+  const imageUrl = section.imageUrl || brand?.coverUrl || brand?.logoUrl || "";
   const title = section.title || brand?.name || "";
   const split = Boolean(imageUrl) && !s.backgroundLayout;
 
@@ -680,37 +683,21 @@ function BrandsSection({ section, brands }: { section: PageSection; brands: Bran
   const s = resolveSectionStyle(section);
   const ids = sectionBrandIds(section.config);
   const selected = ids.length > 0 ? brands.filter((brand) => ids.includes(brand.id)) : brands;
+  const grid = brandsGridFromConfig(section.config);
   if (selected.length === 0) return null;
 
   return (
     <section style={s.wrapper} className="mx-auto max-w-[1600px] px-5 py-14 sm:px-8 md:px-14">
       <SectionHeader section={section} s={s} eyebrow="Brands" fallbackTitle="THE BRANDS" />
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      <div className={`mt-6 grid gap-3 ${BRAND_GRID_COLUMN_CLASS[grid.columns]}`}>
         {selected.map((brand) => (
-          <a
+          <BrandCard
             key={brand.id}
-            href="/#shop"
-            className="group flex min-h-[280px] flex-col items-center justify-center gap-3 border border-border bg-secondary/40 p-5 transition-colors hover:bg-secondary"
-          >
-            {brand.logoUrl ? (
-              <img
-                src={brand.logoUrl}
-                alt={brand.name}
-                loading="lazy"
-                className="max-h-48 w-auto max-w-full object-contain"
-              />
-            ) : (
-              <span className="font-display text-7xl font-bold">
-                {brand.name.slice(0, 2).toUpperCase()}
-              </span>
-            )}
-            <span className="text-[10px] font-bold uppercase tracking-[0.14em]">{brand.name}</span>
-            {brand.productCount ? (
-              <span className="text-[10px] text-muted-foreground">
-                {brand.productCount} {brand.productCount === 1 ? "piece" : "pieces"}
-              </span>
-            ) : null}
-          </a>
+            brand={brand}
+            showCount={grid.showCount}
+            sectionBackground={s.style.background ?? null}
+            className={BRAND_CARD_ASPECT_CLASS[grid.aspect]}
+          />
         ))}
       </div>
     </section>

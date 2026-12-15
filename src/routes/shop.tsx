@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { BagSheet } from "@/components/bag-sheet";
@@ -6,25 +7,33 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { ThemeStyle } from "@/components/site/theme-style";
 import type { PageSection } from "@/lib/cms";
-import { customerSessionFn, getStoreSettingsFn, listProductsFn } from "@/lib/api";
-import type { Collection } from "@/lib/storefront";
+import { customerSessionFn, getStoreSettingsFn, listCategoriesFn, listProductsFn } from "@/lib/api";
+import { SORT_KEYS, categoryLabel, type Collection, type SortKey } from "@/lib/storefront";
 
-const CATEGORIES: Collection[] = ["all", "dogs", "cats", "foods", "groom", "bed", "toys"];
+type ShopSearch = {
+  category?: string | undefined;
+  q?: string | undefined;
+  colors?: string | undefined;
+  price?: string | undefined;
+  sort?: string | undefined;
+};
 
 export const Route = createFileRoute("/shop")({
-  validateSearch: (search: Record<string, unknown>): { q?: string; category?: string } => {
-    const result: { q?: string; category?: string } = {};
-    if (typeof search["q"] === "string") result.q = search["q"];
-    if (typeof search["category"] === "string") result.category = search["category"];
-    return result;
-  },
+  validateSearch: (search: Record<string, unknown>): ShopSearch => ({
+    category: typeof search["category"] === "string" ? search["category"] : undefined,
+    q: typeof search["q"] === "string" ? search["q"] : undefined,
+    colors: typeof search["colors"] === "string" ? search["colors"] : undefined,
+    price: typeof search["price"] === "string" ? search["price"] : undefined,
+    sort: typeof search["sort"] === "string" ? search["sort"] : undefined,
+  }),
   loader: async () => {
-    const [products, settings, session] = await Promise.all([
+    const [products, settings, session, categories] = await Promise.all([
       listProductsFn(),
       getStoreSettingsFn(),
       customerSessionFn(),
+      listCategoriesFn(),
     ]);
-    return { products, settings, user: session.user };
+    return { products, settings, user: session.user, categories };
   },
   head: () => ({
     meta: [
@@ -39,18 +48,24 @@ export const Route = createFileRoute("/shop")({
 });
 
 function ShopPage() {
-  const { products, settings, user } = Route.useLoaderData();
-  const { category, q } = Route.useSearch();
-  const initialCollection: Collection = CATEGORIES.includes(category as Collection)
-    ? (category as Collection)
-    : "all";
+  const { products, settings, user, categories } = Route.useLoaderData();
+  const { category, q, colors, price, sort } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const active = categories.find((entry) => entry.slug === category);
+  const initialCollection: Collection = (active?.slug as Collection | undefined) ?? "all";
+
+  const initialColors = useMemo(() => (colors ? colors.split(",").filter(Boolean) : []), [colors]);
+  const initialPrice = price ?? null;
+  const initialSort: SortKey = SORT_KEYS.includes(sort as SortKey) ? (sort as SortKey) : "featured";
 
   const section: PageSection = {
     id: "shop",
     key: "shop",
     type: "product_grid",
-    title: "SHOP PET ESSENTIALS",
-    subtitle: "Food, toys, beds and everyday essentials for happy dogs and cats.",
+    title: active ? categoryLabel(active.slug) : "SHOP PET ESSENTIALS",
+    subtitle: active
+      ? `Everything in ${categoryLabel(active.slug).toLowerCase()}, picked for happy pets.`
+      : "Food, toys, beds and everyday essentials for happy dogs and cats.",
     imageUrl: "",
     visible: true,
     sortOrder: 0,
@@ -67,9 +82,39 @@ function ShopPage() {
       <SiteHeader settings={settings} user={user} />
       <ProductGridSection
         products={products}
+        categories={categories}
         section={section}
         initialCollection={initialCollection}
         initialQuery={q ?? ""}
+        initialColors={initialColors}
+        initialPrice={initialPrice}
+        initialSort={initialSort}
+        onFiltersChange={(patch) => {
+          void navigate({
+            to: "/shop",
+            replace: true,
+            search: (previous) => {
+              const next = { ...previous };
+              if (patch.collection !== undefined) {
+                if (patch.collection === "all") delete next.category;
+                else next.category = patch.collection;
+              }
+              if (patch.colors !== undefined) {
+                if (patch.colors.length > 0) next.colors = patch.colors.join(",");
+                else delete next.colors;
+              }
+              if (patch.price !== undefined) {
+                if (patch.price) next.price = patch.price;
+                else delete next.price;
+              }
+              if (patch.sort !== undefined) {
+                if (patch.sort === "featured") delete next.sort;
+                else next.sort = patch.sort;
+              }
+              return next;
+            },
+          });
+        }}
       />
       <SiteFooter settings={settings} />
       <BagSheet />

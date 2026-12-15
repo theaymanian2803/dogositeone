@@ -221,4 +221,55 @@ export const COLUMN_MIGRATIONS: Array<{ table: string; column: string; sql: stri
     sql: "ALTER TABLE orders ADD COLUMN idempotency_key TEXT",
   },
   { table: "orders", column: "user_id", sql: "ALTER TABLE orders ADD COLUMN user_id TEXT" },
+  {
+    table: "brands",
+    column: "tagline",
+    sql: "ALTER TABLE brands ADD COLUMN tagline TEXT NOT NULL DEFAULT ''",
+  },
+  { table: "brands", column: "cover_url", sql: "ALTER TABLE brands ADD COLUMN cover_url TEXT" },
+  {
+    table: "brands",
+    column: "card_layout",
+    sql: "ALTER TABLE brands ADD COLUMN card_layout TEXT NOT NULL DEFAULT 'stacked'",
+  },
+  {
+    table: "brands",
+    column: "card_background",
+    sql: "ALTER TABLE brands ADD COLUMN card_background TEXT",
+  },
+  {
+    table: "brands",
+    column: "card_text_color",
+    sql: "ALTER TABLE brands ADD COLUMN card_text_color TEXT",
+  },
+  {
+    table: "brands",
+    column: "card_muted_color",
+    sql: "ALTER TABLE brands ADD COLUMN card_muted_color TEXT",
+  },
+  {
+    table: "brands",
+    column: "card_band_color",
+    sql: "ALTER TABLE brands ADD COLUMN card_band_color TEXT",
+  },
+  {
+    table: "brands",
+    column: "card_overlay",
+    sql: "ALTER TABLE brands ADD COLUMN card_overlay INTEGER NOT NULL DEFAULT 35",
+  },
+  {
+    table: "brands",
+    column: "card_align",
+    sql: "ALTER TABLE brands ADD COLUMN card_align TEXT NOT NULL DEFAULT 'center'",
+  },
+  {
+    table: "brands",
+    column: "card_text_position",
+    sql: "ALTER TABLE brands ADD COLUMN card_text_position TEXT NOT NULL DEFAULT 'bottom'",
+  },
+  {
+    table: "brands",
+    column: "link_url",
+    sql: "ALTER TABLE brands ADD COLUMN link_url TEXT NOT NULL DEFAULT '/shop'",
+  },
 ];

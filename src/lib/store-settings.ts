@@ -1,7 +1,13 @@
 export type StoreBranding = {
+  /** Store name: page titles and the footer copyright. */
   name: string;
+  /** Header/footer wordmark. Blank falls back to the store name. */
   logoText: string;
+  /** Optional logo image; when set it replaces the wordmark. */
+  logoUrl?: string;
   announcement: string;
+  /** Explicit right-hand announcement slot. */
+  announcementRight?: string;
 };
 
 export type StoreContact = {
@@ -55,6 +61,7 @@ export type StoreTheme = {
   displayFont: string;
   bodyFont: string;
   accent: string;
+  ink: string;
 };
 
 export type StorePopup = {
@@ -65,9 +72,54 @@ export type StorePopup = {
   delaySeconds: number;
 };
 
+export type MegaLink = { label: string; href: string };
+
+export type MegaColumn = {
+  title: string;
+  links: MegaLink[];
+};
+
+export type MegaFeature = {
+  label: string;
+  href: string;
+  image?: string;
+};
+
+export type MegaItem = {
+  id: string;
+  label: string;
+  href: string;
+  columns: MegaColumn[];
+  featured: MegaFeature[];
+};
+
+/** Empty colour strings inherit the theme; 0 sizes keep the design defaults. */
+export type StoreHeader = {
+  background: string;
+  text: string;
+  active: string;
+  icon: string;
+  logo: string;
+  announcementBackground: string;
+  announcementText: string;
+  panelBackground: string;
+  panelText: string;
+  navFont: string;
+  navSize: number;
+  navTracking: number;
+  navUppercase: boolean;
+  logoSize: number;
+  iconSize: number;
+  sticky: boolean;
+};
+
 export type StoreMegamenu = {
+  /** Show the announcement bar and the full navigation. */
   enabled: boolean;
-  featuredCategory: string;
+  /** fit = hugs the links, full = spans the header. */
+  panelWidth: "fit" | "full";
+  /** Admin-built menu. Empty falls back to Shop + the catalog categories. */
+  items: MegaItem[];
 };
 
 export type StoreMedia = {
@@ -90,6 +142,7 @@ export type StoreSettings = {
   store_locale: StoreLocale;
   store_reviews: StoreReviews;
   store_theme: StoreTheme;
+  store_header: StoreHeader;
   store_popup: StorePopup;
   store_megamenu: StoreMegamenu;
   store_media: StoreMedia;
@@ -101,7 +154,9 @@ export const defaultStoreSettings: StoreSettings = {
   store_branding: {
     name: "PetPals",
     logoText: "PetPals",
+    logoUrl: "",
     announcement: "Free delivery over 500 MAD — cash on delivery",
+    announcementRight: "",
   },
   store_contact: {
     email: "hello@petpals.com",
@@ -141,6 +196,25 @@ export const defaultStoreSettings: StoreSettings = {
     displayFont: "Poppins",
     bodyFont: "Poppins",
     accent: "#ea8a3a",
+    ink: "#0e1216",
+  },
+  store_header: {
+    background: "",
+    text: "",
+    active: "",
+    icon: "",
+    logo: "",
+    announcementBackground: "",
+    announcementText: "",
+    panelBackground: "",
+    panelText: "",
+    navFont: "",
+    navSize: 0,
+    navTracking: 0,
+    navUppercase: false,
+    logoSize: 0,
+    iconSize: 0,
+    sticky: true,
   },
   store_popup: {
     enabled: false,
@@ -151,7 +225,8 @@ export const defaultStoreSettings: StoreSettings = {
   },
   store_megamenu: {
     enabled: true,
-    featuredCategory: "dogs",
+    panelWidth: "fit",
+    items: [],
   },
   store_demo: { enabled: true, purchaseUrl: "", hostingUrl: "" },
 };

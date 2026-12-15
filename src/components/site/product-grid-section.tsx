@@ -1,47 +1,156 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Heart, Plus, Search } from "lucide-react";
+import { ArrowUpRight, Heart, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { PageSection } from "@/lib/cms";
 import { useCart } from "@/lib/cart";
 import { formatMoney } from "@/lib/commerce";
-import { filterProducts, type Collection, type Product } from "@/lib/storefront";
+import {
+  SORT_OPTIONS,
+  catalogCategories,
+  catalogColors,
+  catalogPriceBuckets,
+  filterCatalog,
+  type Collection,
+  type Product,
+  type SortKey,
+} from "@/lib/storefront";
+import { ShopFilterDrawer } from "./shop-filter-drawer";
 import { resolveSectionStyle } from "./section-style";
 
 const sizes = ["One Size"];
-const filters: Array<{ id: Collection; label: string }> = [
-  { id: "all", label: "All products" },
-  { id: "dogs", label: "Dogs" },
-  { id: "cats", label: "Cats" },
-  { id: "foods", label: "Food" },
-  { id: "groom", label: "Grooming" },
-  { id: "bed", label: "Beds" },
-  { id: "toys", label: "Toys" },
-];
+const NO_CATEGORIES: ReadonlyArray<{ slug: string; name: string }> = [];
+const NO_COLORS: string[] = [];
+
+export type FilterPatch = Partial<{
+  collection: Collection;
+  colors: string[];
+  price: string | null;
+  savedOnly: boolean;
+  sort: SortKey;
+}>;
 
 export function ProductGridSection({
   products,
   section,
+  categories = NO_CATEGORIES,
   initialCollection = "all",
   initialQuery = "",
+  initialColors = NO_COLORS,
+  initialPrice = null,
+  initialSort = "featured",
+  onFiltersChange,
 }: {
   products: Product[];
   section: PageSection;
+  categories?: ReadonlyArray<{ slug: string; name: string }>;
   initialCollection?: Collection;
   initialQuery?: string;
+  initialColors?: string[];
+  initialPrice?: string | null;
+  initialSort?: SortKey;
+  onFiltersChange?: (patch: FilterPatch) => void;
 }) {
   const [collection, setCollection] = useState<Collection>(initialCollection);
   const [query, setQuery] = useState(initialQuery);
+  const [colors, setColors] = useState<string[]>(initialColors);
+  const [price, setPrice] = useState<string | null>(initialPrice);
+  const [sort, setSort] = useState<SortKey>(initialSort);
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [showSaved, setShowSaved] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [sizesByProduct, setSizesByProduct] = useState<Record<string, string>>({});
   const { addToBag } = useCart();
 
-  const visibleProducts = useMemo(
-    () => filterProducts(products, collection, query, savedIds, showSaved),
-    [products, collection, query, savedIds, showSaved],
+  useEffect(() => {
+    setCollection(initialCollection);
+  }, [initialCollection]);
+  useEffect(() => {
+    setQuery(initialQuery);
+  }, [initialQuery]);
+  useEffect(() => {
+    setColors(initialColors);
+  }, [initialColors]);
+  useEffect(() => {
+    setPrice(initialPrice);
+  }, [initialPrice]);
+  useEffect(() => {
+    setSort(initialSort);
+  }, [initialSort]);
+
+  const categoryOptions = useMemo(
+    () => catalogCategories(products, categories),
+    [products, categories],
   );
+  const colorFacets = useMemo(() => catalogColors(products), [products]);
+  const priceBuckets = useMemo(() => catalogPriceBuckets(products), [products]);
+  const filterOptions = useMemo(
+    () => [
+      { id: "all" as Collection, label: "All products" },
+      ...categoryOptions.map((category) => ({
+        id: category.slug as Collection,
+        label: category.name,
+      })),
+    ],
+    [categoryOptions],
+  );
+
+  const visibleProducts = useMemo(
+    () =>
+      filterCatalog(products, {
+        collection,
+        query,
+        colors,
+        price,
+        savedIds,
+        savedOnly: showSaved,
+        sort,
+      }),
+    [products, collection, query, colors, price, savedIds, showSaved, sort],
+  );
+
+  function chooseCollection(next: Collection) {
+    setCollection(next);
+    onFiltersChange?.({ collection: next });
+  }
+
+  function toggleColor(value: string) {
+    const next = colors.includes(value)
+      ? colors.filter((entry) => entry !== value)
+      : [...colors, value];
+    setColors(next);
+    onFiltersChange?.({ colors: next });
+  }
+
+  function changePrice(next: string | null) {
+    setPrice(next);
+    onFiltersChange?.({ price: next });
+  }
+
+  function changeSort(next: SortKey) {
+    setSort(next);
+    onFiltersChange?.({ sort: next });
+  }
+
+  function changeSaved(next: boolean) {
+    setShowSaved(next);
+    onFiltersChange?.({ savedOnly: next });
+  }
+
+  function resetFilters() {
+    setQuery("");
+    setShowSaved(false);
+    setColors([]);
+    setPrice(null);
+    setCollection("all");
+    onFiltersChange?.({ collection: "all", colors: [], price: null, savedOnly: false });
+  }
+
+  const hasFilters =
+    collection !== "all" || query.trim() !== "" || showSaved || colors.length > 0 || Boolean(price);
+  const activeFacetCount = colors.length + (price ? 1 : 0);
+  const priceLabel = priceBuckets.find((bucket) => bucket.id === price)?.label;
 
   function toggleSaved(id: string) {
     setSavedIds((current) =>
@@ -52,7 +161,6 @@ export function ProductGridSection({
   const eyebrow =
     typeof section.config["eyebrow"] === "string" ? section.config["eyebrow"] : "The lineup";
   const s = resolveSectionStyle(section);
-  const aligned = s.style.align === "center" || s.style.align === "right";
 
   return (
     <section
@@ -81,13 +189,36 @@ export function ProductGridSection({
       </div>
 
       <div className="flex flex-col gap-4 border-b border-border py-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-1.5" aria-label="Filter products">
-          {filters.map((filter) => (
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label="Filter products"
+        >
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            aria-haspopup="dialog"
+            className={`flex h-8 items-center gap-1.5 rounded-none border px-3 text-[10px] font-bold uppercase tracking-[0.08em] transition ${
+              activeFacetCount > 0
+                ? "border-foreground bg-foreground text-background"
+                : "border-border text-foreground hover:border-foreground"
+            }`}
+          >
+            <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+            Filters
+            {activeFacetCount > 0 ? (
+              <span className="flex size-4 items-center justify-center rounded-full bg-hot-pink text-[9px] text-foreground">
+                {activeFacetCount}
+              </span>
+            ) : null}
+          </button>
+          <span className="h-5 w-px bg-border" aria-hidden="true" />
+          {filterOptions.map((filter) => (
             <Button
               key={filter.id}
               variant="ghost"
               aria-pressed={collection === filter.id}
-              onClick={() => setCollection(filter.id)}
+              onClick={() => chooseCollection(filter.id)}
               className={`h-8 rounded-none px-3 text-[10px] font-bold uppercase tracking-[0.08em] ${collection === filter.id ? "bg-hot-pink text-foreground hover:bg-hot-pink" : "text-muted-foreground"}`}
             >
               {filter.label}
@@ -96,11 +227,20 @@ export function ProductGridSection({
           <Button
             variant="ghost"
             aria-pressed={showSaved}
-            onClick={() => setShowSaved((value) => !value)}
+            onClick={() => changeSaved(!showSaved)}
             className={`h-8 rounded-none px-3 text-[10px] font-bold uppercase tracking-[0.08em] ${showSaved ? "text-hot-pink" : "text-muted-foreground"}`}
           >
             <Heart className={`size-3.5 ${showSaved ? "fill-hot-pink" : ""}`} /> Saved
           </Button>
+          {hasFilters ? (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="px-1 text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground underline underline-offset-4"
+            >
+              Clear
+            </button>
+          ) : null}
         </div>
         <div className="flex items-center gap-3">
           <label className="relative block">
@@ -116,6 +256,20 @@ export function ProductGridSection({
               className="h-9 w-full border-b border-border bg-transparent pl-8 pr-2 text-xs outline-none placeholder:text-muted-foreground focus:border-hot-pink sm:w-44"
             />
           </label>
+          <label className="flex items-center gap-1.5">
+            <span className="sr-only">Sort by</span>
+            <select
+              value={sort}
+              onChange={(event) => changeSort(event.target.value as SortKey)}
+              className="h-9 rounded-none border border-border bg-transparent px-2 text-[10px] font-bold uppercase tracking-[0.08em] outline-none focus:border-hot-pink"
+            >
+              {SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <p
             aria-live="polite"
             className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
@@ -124,6 +278,41 @@ export function ProductGridSection({
           </p>
         </div>
       </div>
+
+      {activeFacetCount > 0 ? (
+        <div className="mt-4 flex flex-wrap items-center gap-2" aria-label="Active filters">
+          {colors.map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => toggleColor(value)}
+              aria-label={`Remove ${value} filter`}
+              className="flex h-8 items-center gap-2 rounded-none border border-border bg-secondary px-3 text-[10px] font-bold uppercase tracking-[0.08em]"
+            >
+              {value}
+              <X className="size-3" aria-hidden="true" />
+            </button>
+          ))}
+          {price && priceLabel ? (
+            <button
+              type="button"
+              onClick={() => changePrice(null)}
+              aria-label={`Remove ${priceLabel} filter`}
+              className="flex h-8 items-center gap-2 rounded-none border border-border bg-secondary px-3 text-[10px] font-bold uppercase tracking-[0.08em]"
+            >
+              {priceLabel}
+              <X className="size-3" aria-hidden="true" />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="px-1 text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground underline underline-offset-4"
+          >
+            Clear all
+          </button>
+        </div>
+      ) : null}
 
       {visibleProducts.length > 0 ? (
         <div className="grid grid-cols-2 gap-x-3 gap-y-8 pt-6 sm:gap-x-5 sm:gap-y-10 md:grid-cols-3 lg:grid-cols-4 lg:gap-x-6">
@@ -235,15 +424,7 @@ export function ProductGridSection({
           <p className="mt-2 text-sm text-muted-foreground">
             {showSaved ? "Save a piece to see it here." : "Try another search or collection."}
           </p>
-          <Button
-            variant="outline"
-            onClick={() => {
-              setShowSaved(false);
-              setCollection("all");
-              setQuery("");
-            }}
-            className="mt-5 rounded-none text-xs"
-          >
+          <Button variant="outline" onClick={resetFilters} className="mt-5 rounded-none text-xs">
             View the full collection
           </Button>
         </div>
@@ -251,6 +432,24 @@ export function ProductGridSection({
       <p className="mt-7 text-[9px] uppercase tracking-[0.12em] text-muted-foreground">
         Prices in MAD · shipping calculated at checkout
       </p>
+
+      <ShopFilterDrawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        categories={categoryOptions}
+        colors={colorFacets}
+        prices={priceBuckets}
+        collection={collection}
+        selectedColors={colors}
+        price={price}
+        savedOnly={showSaved}
+        pieceCount={visibleProducts.length}
+        onCollectionChange={chooseCollection}
+        onToggleColor={toggleColor}
+        onPriceChange={changePrice}
+        onSavedChange={changeSaved}
+        onClear={resetFilters}
+      />
     </section>
   );
 }

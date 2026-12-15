@@ -79,15 +79,15 @@
   color-scheme: light;
   --radius: 9999px;
   --background: oklch(1 0 0);
-  --foreground: oklch(0.18 0.01 250);
+  --foreground: var(--app-ink, oklch(0.18 0.01 250));
   --card: oklch(0.985 0.005 80);
-  --card-foreground: oklch(0.18 0.01 250);
+  --card-foreground: var(--app-ink, oklch(0.18 0.01 250));
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.01 250);
-  --primary: oklch(0.18 0.01 250);
+  --popover-foreground: var(--app-ink, oklch(0.18 0.01 250));
+  --primary: var(--app-ink, oklch(0.18 0.01 250));
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.97 0.005 80);
-  --secondary-foreground: oklch(0.18 0.01 250);
+  --secondary-foreground: var(--app-ink, oklch(0.18 0.01 250));
   --muted: oklch(0.96 0.005 80);
   --muted-foreground: oklch(0.5 0.02 250);
   --accent: oklch(0.72 0.16 45);
@@ -97,49 +97,49 @@
   --destructive-foreground: oklch(1 0 0);
   --border: oklch(0.92 0.01 80);
   --input: oklch(0.92 0.01 80);
-  --ring: oklch(0.72 0.16 45);
+  --ring: var(--hot-pink, oklch(0.72 0.16 45));
   --chart-1: oklch(0.72 0.16 45);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
   --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.18 0.01 250);
-  --sidebar-primary: oklch(0.18 0.01 250);
+  --sidebar-foreground: var(--app-ink, oklch(0.18 0.01 250));
+  --sidebar-primary: var(--app-ink, oklch(0.18 0.01 250));
   --sidebar-primary-foreground: oklch(1 0 0);
   --sidebar-accent: oklch(0.97 0.005 80);
-  --sidebar-accent-foreground: oklch(0.18 0.01 250);
+  --sidebar-accent-foreground: var(--app-ink, oklch(0.18 0.01 250));
   --sidebar-border: oklch(0.92 0.01 80);
   --sidebar-ring: oklch(0.72 0.16 45);
 }
 
 .dark {
   --background: oklch(1 0 0);
-  --foreground: oklch(0.13 0 0);
+  --foreground: var(--app-ink, oklch(0.13 0 0));
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.13 0 0);
+  --card-foreground: var(--app-ink, oklch(0.13 0 0));
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.13 0 0);
-  --primary: oklch(0.13 0 0);
+  --popover-foreground: var(--app-ink, oklch(0.13 0 0));
+  --primary: var(--app-ink, oklch(0.13 0 0));
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.13 0 0);
+  --secondary-foreground: var(--app-ink, oklch(0.13 0 0));
   --muted: oklch(0.97 0 0);
   --muted-foreground: oklch(0.48 0 0);
   --accent: oklch(0.96 0.14 350);
-  --accent-foreground: oklch(0.13 0 0);
+  --accent-foreground: var(--app-ink, oklch(0.13 0 0));
   --hot-pink: oklch(0.68 0.27 350);
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(1 0 0);
   --border: oklch(0.9 0 0);
   --input: oklch(0.9 0 0);
-  --ring: oklch(0.68 0.27 350);
+  --ring: var(--hot-pink, oklch(0.68 0.27 350));
   --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.13 0 0);
-  --sidebar-primary: oklch(0.13 0 0);
+  --sidebar-foreground: var(--app-ink, oklch(0.13 0 0));
+  --sidebar-primary: var(--app-ink, oklch(0.13 0 0));
   --sidebar-primary-foreground: oklch(1 0 0);
   --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.13 0 0);
+  --sidebar-accent-foreground: var(--app-ink, oklch(0.13 0 0));
   --sidebar-border: oklch(0.9 0 0);
   --sidebar-ring: oklch(0.68 0.27 350);
 }
@@ -169,4 +169,18 @@ html {
   html {
     scroll-behavior: auto;
   }
+}
+
+/* Admin legibility (Playbook A3). Muted text is tuned for the tinted storefront
+   ground; on white admin cards it washes out. Scope a darker value to the shell. */
+.admin-shell {
+  --muted-foreground: oklch(0.25 0 0);
+}
+
+/* TanStack appends the active class after the base one, so generated-CSS order
+   decides the winner, not class order. Force the active admin item explicitly. */
+.admin-shell .admin-nav-link[data-status="active"] {
+  background-color: var(--foreground);
+  border-color: var(--foreground);
+  color: var(--background);
 }

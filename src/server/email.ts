@@ -212,7 +212,6 @@ export function orderConfirmationEmail(input: {
       <strong style="color:#111;">Delivery</strong><br />
       ${textToHtml(customer.address)}<br />
       ${textToHtml(customer.city)}, ${escapeHtml(customer.postalCode)}<br />
-      ${escapeHtml(customer.country)}<br />
       ${escapeHtml(customer.phone)}
     </div>
     <p style="margin:22px 0 0;font-size:12px;line-height:1.6;color:#777;">Questions? Reply to this email or write to ${escapeHtml(contact.email)}.</p>`;
@@ -231,7 +230,6 @@ export function orderConfirmationEmail(input: {
     "Delivery:",
     customer.address,
     `${customer.city}, ${customer.postalCode}`,
-    customer.country,
     customer.phone,
     "",
     `Questions? ${contact.email}`,
@@ -268,7 +266,7 @@ export function ownerOrderEmail(input: {
     <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px;">
       <tr><td style="padding:4px 0;color:#666;">Order</td><td style="padding:4px 0;text-align:right;font-weight:700;">${escapeHtml(orderNumber)}</td></tr>
       <tr><td style="padding:4px 0;color:#666;">Customer</td><td style="padding:4px 0;text-align:right;">${escapeHtml(customer.name)}</td></tr>
-      <tr><td style="padding:4px 0;color:#666;">Email</td><td style="padding:4px 0;text-align:right;">${escapeHtml(customer.email)}</td></tr>
+      ${customer.email ? `<tr><td style="padding:4px 0;color:#666;">Email</td><td style="padding:4px 0;text-align:right;">${escapeHtml(customer.email)}</td></tr>` : ""}
       <tr><td style="padding:4px 0;color:#666;">Phone</td><td style="padding:4px 0;text-align:right;">${escapeHtml(customer.phone)}</td></tr>
     </table>
     <table style="width:100%;border-collapse:collapse;font-size:14px;">${orderRows(lines, currency)}</table>
@@ -277,12 +275,11 @@ export function ownerOrderEmail(input: {
       <strong style="color:#111;">Deliver to</strong><br />
       ${textToHtml(customer.address)}<br />
       ${textToHtml(customer.city)}, ${escapeHtml(customer.postalCode)}<br />
-      ${escapeHtml(customer.country)}
       ${customer.notes ? `<br /><br /><strong style="color:#111;">Notes</strong><br />${textToHtml(customer.notes)}` : ""}
     </div>`;
   const text = [
     `New order ${orderNumber}`,
-    `Customer: ${customer.name} <${customer.email}>`,
+    `Customer: ${customer.name}${customer.email ? ` <${customer.email}>` : ""}`,
     `Phone: ${customer.phone}`,
     "",
     orderTextRows(lines, currency),
@@ -292,7 +289,6 @@ export function ownerOrderEmail(input: {
     "Deliver to:",
     customer.address,
     `${customer.city}, ${customer.postalCode}`,
-    customer.country,
     customer.notes ? `\nNotes: ${customer.notes}` : "",
   ]
     .filter(Boolean)
@@ -325,18 +321,21 @@ export async function sendOrderEmails(input: {
 
   const replyTo = envValue("EMAIL_REPLY_TO") || input.settings.store_contact.email;
   const ownerEmail = envValue("EMAIL_OWNER") || input.settings.store_contact.email;
+  const customerEmail = input.customer.email.trim();
   const customerMessage = orderConfirmationEmail(input);
   const ownerMessage = ownerOrderEmail(input);
 
   const [customer, owner] = await Promise.all([
-    sendEmail({
-      to: input.customer.email,
-      subject: customerMessage.subject,
-      html: customerMessage.html,
-      text: customerMessage.text,
-      settings: input.settings,
-      replyTo,
-    }),
+    customerEmail
+      ? sendEmail({
+          to: customerEmail,
+          subject: customerMessage.subject,
+          html: customerMessage.html,
+          text: customerMessage.text,
+          settings: input.settings,
+          replyTo,
+        })
+      : Promise.resolve(null),
     ownerEmail
       ? sendEmail({
           to: ownerEmail,

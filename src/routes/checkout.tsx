@@ -284,7 +284,7 @@ function CheckoutBody({
                 autoComplete="name"
               />
               <Field
-                label={t("checkout.email")}
+                label={t("checkout.emailOptional")}
                 name="email"
                 type="email"
                 value={customer.email}
@@ -300,14 +300,6 @@ function CheckoutBody({
                 onChange={update}
                 error={errors["phone"]}
                 autoComplete="tel"
-              />
-              <Field
-                label={t("checkout.country")}
-                name="country"
-                value={customer.country}
-                onChange={update}
-                error={errors["country"]}
-                autoComplete="country-name"
               />
               <div className="sm:col-span-2">
                 <Field

@@ -119,12 +119,10 @@ export function validateCheckout(
 
   const required: Array<{ field: keyof typeof customer; label: string; read: TextRead }> = [
     { field: "name", label: "your full name", read: name },
-    { field: "email", label: "your email address", read: email },
     { field: "phone", label: "a phone number", read: phone },
     { field: "address", label: "your street address", read: address },
     { field: "city", label: "your city", read: city },
     { field: "postalCode", label: "your postal code", read: postalCode },
-    { field: "country", label: "your country", read: country },
   ];
 
   for (const { field, label, read } of required) {
@@ -135,6 +133,13 @@ export function validateCheckout(
     } else if (read.value.length > MAX_FIELD_LENGTH) {
       errors.push({ field, message: `Keep this under ${MAX_FIELD_LENGTH} characters.` });
     }
+  }
+
+  // Local delivery: the email is optional (cash on delivery); a filled one still has to be valid.
+  if (email.invalid) {
+    errors.push({ field: "email", message: "Enter your email address as text." });
+  } else if (email.value.length > MAX_FIELD_LENGTH) {
+    errors.push({ field: "email", message: `Keep this under ${MAX_FIELD_LENGTH} characters.` });
   }
 
   if (!email.invalid && email.value && !EMAIL_PATTERN.test(email.value)) {

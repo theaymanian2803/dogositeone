@@ -37,6 +37,7 @@ const NAV = [
   { to: "/admin/coupons", label: "Coupons" },
   { to: "/admin/customers", label: "Customers" },
   { to: "/admin/media", label: "Media" },
+  { to: "/admin/header", label: "Header" },
   { to: "/admin/theme", label: "Theme" },
   { to: "/admin/settings", label: "Settings" },
   { to: "/admin/setup", label: "Setup" },
@@ -60,7 +61,7 @@ function AdminLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-secondary/40 text-foreground">
+    <div className="admin-shell min-h-screen bg-secondary/40 text-foreground">
       <header className="sticky top-0 z-30 border-b border-border bg-background">
         <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-4 px-4 sm:px-6">
           <Link to="/admin" className="font-display text-xl font-extrabold">
@@ -100,7 +101,7 @@ function AdminLayout() {
                 key={item.to}
                 to={item.to}
                 {...(item.to === "/admin" ? { activeOptions: { exact: true } } : {})}
-                className="shrink-0 border border-border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground"
+                className="admin-nav-link shrink-0 border border-border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground"
                 activeProps={{
                   className:
                     "shrink-0 border border-foreground bg-foreground px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-background",
@@ -121,7 +122,7 @@ function AdminLayout() {
                 key={item.to}
                 to={item.to}
                 {...(item.to === "/admin" ? { activeOptions: { exact: true } } : {})}
-                className="block px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                className="admin-nav-link block px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
                 activeProps={{
                   className:
                     "block px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.06em] bg-foreground text-background",
