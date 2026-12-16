@@ -35,6 +35,7 @@ import {
   adminReviewsFn,
   adminSaveSectionFn,
   adminSectionsFn,
+  adminSettingsFn,
 } from "@/lib/admin-api";
 import {
   BRAND_GRID_ASPECTS,
@@ -73,14 +74,15 @@ import type { SectionInput } from "@/server/cms";
 
 export const Route = createFileRoute("/admin/page-controls")({
   loader: async () => {
-    const [sections, brands, products, categories, reviews] = await Promise.all([
+    const [sections, brands, products, categories, reviews, settings] = await Promise.all([
       adminSectionsFn(),
       adminBrandsFn(),
       adminProductsFn(),
       adminCategoriesFn(),
       adminReviewsFn(),
+      adminSettingsFn(),
     ]);
-    return { sections, brands, products, categories, reviews };
+    return { sections, brands, products, categories, reviews, settings };
   },
   component: AdminPageControls,
 });
@@ -308,7 +310,7 @@ function configFromForm(formState: Form): Record<string, JsonValue> {
 }
 
 function AdminPageControls() {
-  const { sections, brands, products, categories, reviews } = Route.useLoaderData();
+  const { sections, brands, products, categories, reviews, settings } = Route.useLoaderData();
   const approvedReviews = reviews.filter((review) => review.status === "approved");
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -443,8 +445,16 @@ function AdminPageControls() {
   }, [form, previewType]);
 
   const previewData: SectionPreviewData = useMemo(
-    () => ({ products, categories, brands, reviews }),
-    [products, categories, brands, reviews],
+    () => ({
+      products,
+      categories,
+      brands,
+      reviews,
+      currency: settings.store_shipping.currency,
+      theme: settings.store_theme,
+      language: settings.store_locale.language,
+    }),
+    [products, categories, brands, reviews, settings],
   );
 
   async function save(event: React.FormEvent) {

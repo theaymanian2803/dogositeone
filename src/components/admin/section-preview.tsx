@@ -1,7 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type CSSProperties,
+} from "react";
 import { ChevronDown, LayoutTemplate } from "lucide-react";
 
 import { SectionRenderer } from "@/components/site/section-renderer";
+import { LocaleProvider } from "@/lib/locale";
 import type { JsonValue, PageSection, SectionType } from "@/lib/cms";
 
 /* ------------------------------------------------------------------ *
@@ -378,15 +386,234 @@ function isBlankValue(value: JsonValue | undefined): boolean {
   return false;
 }
 
+type PreviewCopy = { title: string; subtitle: string; eyebrow: string };
+
+/** Generic sample copy for a new section whose fields are still blank. */
+const PREVIEW_COPY_EN: Record<string, PreviewCopy> = {
+  hero: {
+    title: "Step into the spotlight",
+    subtitle: "Fresh drops and everyday essentials, all in one place.",
+    eyebrow: "New season",
+  },
+  product_grid: {
+    title: "Shop all",
+    subtitle: "Every piece, one grid.",
+    eyebrow: "The collection",
+  },
+  products: {
+    title: "Best sellers",
+    subtitle: "The pieces everyone is reaching for.",
+    eyebrow: "Popular right now",
+  },
+  categories: {
+    title: "Shop by category",
+    subtitle: "Find exactly what you are looking for.",
+    eyebrow: "Collections",
+  },
+  promo: {
+    title: "The season sale is on",
+    subtitle: "Limited-time prices on selected styles.",
+    eyebrow: "Limited offer",
+  },
+  custom_banner: {
+    title: "Built for every day",
+    subtitle: "Comfort, style and performance in one piece.",
+    eyebrow: "Featured",
+  },
+  rich_text: {
+    title: "Our story",
+    subtitle: "The details that make the difference.",
+    eyebrow: "About us",
+  },
+  services: {
+    title: "Why shop with us",
+    subtitle: "Everything you need for a smooth experience.",
+    eyebrow: "Services",
+  },
+  reviews: {
+    title: "What our customers say",
+    subtitle: "Real words from happy customers.",
+    eyebrow: "Reviews",
+  },
+  brands: {
+    title: "Shop by brand",
+    subtitle: "The labels we carry.",
+    eyebrow: "Brands",
+  },
+  lookbook: {
+    title: "Lookbook",
+    subtitle: "Styled by our community.",
+    eyebrow: "Lookbook",
+  },
+  faq: {
+    title: "Frequently asked questions",
+    subtitle: "Everything you need to know.",
+    eyebrow: "FAQ",
+  },
+  compare: {
+    title: "Before / after",
+    subtitle: "Compare the details side by side.",
+    eyebrow: "Before / after",
+  },
+  journal: {
+    title: "Latest stories",
+    subtitle: "News, guides and inspiration.",
+    eyebrow: "Journal",
+  },
+  form: {
+    title: "Ready when you are",
+    subtitle: "Tell us what you need and we will take it from there.",
+    eyebrow: "Get started",
+  },
+  stats: {
+    title: "How it works",
+    subtitle: "A simple process from start to finish.",
+    eyebrow: "How it works",
+  },
+  story: {
+    title: "Our story",
+    subtitle: "The details that make the difference.",
+    eyebrow: "About",
+  },
+};
+
+const PREVIEW_COPY_FR: Record<string, PreviewCopy> = {
+  hero: {
+    title: "Entrez dans la lumière",
+    subtitle: "Nouveautés et essentiels du quotidien, réunis au même endroit.",
+    eyebrow: "Nouvelle saison",
+  },
+  product_grid: {
+    title: "Toute la collection",
+    subtitle: "Toutes les pièces au même endroit.",
+    eyebrow: "La collection",
+  },
+  products: {
+    title: "Meilleures ventes",
+    subtitle: "Les pièces que tout le monde recherche.",
+    eyebrow: "Tendances",
+  },
+  categories: {
+    title: "Acheter par catégorie",
+    subtitle: "Trouvez exactement ce que vous cherchez.",
+    eyebrow: "Collections",
+  },
+  promo: {
+    title: "La vente de saison est lancée",
+    subtitle: "Des prix limités sur une sélection de styles.",
+    eyebrow: "Offre limitée",
+  },
+  custom_banner: {
+    title: "Pensé pour tous les jours",
+    subtitle: "Confort, style et performance réunis.",
+    eyebrow: "À la une",
+  },
+  rich_text: {
+    title: "Notre histoire",
+    subtitle: "Les détails qui font la différence.",
+    eyebrow: "À propos",
+  },
+  services: {
+    title: "Pourquoi nous choisir",
+    subtitle: "Tout ce qu'il faut pour une expérience sereine.",
+    eyebrow: "Services",
+  },
+  reviews: {
+    title: "Ce que disent nos clients",
+    subtitle: "Des avis authentiques de clients satisfaits.",
+    eyebrow: "Avis clients",
+  },
+  brands: {
+    title: "Nos marques",
+    subtitle: "Les marques que nous proposons.",
+    eyebrow: "Marques",
+  },
+  lookbook: {
+    title: "Lookbook",
+    subtitle: "Porté par notre communauté.",
+    eyebrow: "Lookbook",
+  },
+  faq: {
+    title: "Questions fréquentes",
+    subtitle: "Tout ce qu'il faut savoir.",
+    eyebrow: "FAQ",
+  },
+  compare: {
+    title: "Avant / après",
+    subtitle: "Comparez les détails côte à côte.",
+    eyebrow: "Avant / après",
+  },
+  journal: {
+    title: "Derniers articles",
+    subtitle: "Actualités, guides et inspirations.",
+    eyebrow: "Journal",
+  },
+  form: {
+    title: "À votre écoute",
+    subtitle: "Dites-nous ce qu'il vous faut, on s'occupe du reste.",
+    eyebrow: "Commencer",
+  },
+  stats: {
+    title: "Comment ça marche",
+    subtitle: "Un parcours simple du début à la fin.",
+    eyebrow: "Étapes",
+  },
+  story: {
+    title: "Notre histoire",
+    subtitle: "Les détails qui font la différence.",
+    eyebrow: "À propos",
+  },
+};
+
+const PREVIEW_COPY_GROUPS: Array<[RegExp, string]> = [
+  [/hero/, "hero"],
+  [/^product_grid$/, "product_grid"],
+  [/^products$|^product_rows$|^product_row$/, "products"],
+  [/category/, "categories"],
+  [/promo|cta|banner|band|poster/, "promo"],
+  [/custom_banner/, "custom_banner"],
+  [/rich_text/, "rich_text"],
+  [/service|feature|benefit|perk|value|trust/, "services"],
+  [/review|testimonial/, "reviews"],
+  [/brand/, "brands"],
+  [/lookbook|gallery|collage|mosaic|image_cards|wide_cards/, "lookbook"],
+  [/^faq$/, "faq"],
+  [/compare/, "compare"],
+  [/journal|newsletter|blog/, "journal"],
+  [/form|booking|advisor|quote|locker|contact/, "form"],
+  [/stats|steps|process|timeline/, "stats"],
+  [/story|about|heritage|editorial|intro|split/, "story"],
+];
+
+function previewCopyFor(
+  type: SectionType,
+  meta: SectionTypeMeta,
+  language: "en" | "fr",
+): PreviewCopy {
+  const table = language === "fr" ? PREVIEW_COPY_FR : PREVIEW_COPY_EN;
+  const exact = table[type];
+  if (exact) return exact;
+  for (const [pattern, key] of PREVIEW_COPY_GROUPS) {
+    if (pattern.test(type)) {
+      const copy = table[key];
+      if (copy) return copy;
+    }
+  }
+  return { title: meta.label, subtitle: meta.hint, eyebrow: meta.label };
+}
+
 /** Falls back to the sample content, but never overrides what the admin typed. */
 function withPreviewDefaults(
   config: Record<string, JsonValue>,
   catalogImages: string[],
+  copy: PreviewCopy,
 ): Record<string, JsonValue> {
   const next: Record<string, JsonValue> = { ...config };
   for (const [key, value] of Object.entries(PREVIEW_SAMPLE_CONFIG)) {
     if (isBlankValue(next[key])) next[key] = value;
   }
+  if (isBlankValue(next["eyebrow"])) next["eyebrow"] = copy.eyebrow;
+  if (isBlankValue(next["description"])) next["description"] = copy.subtitle;
   // A photo grid with nothing in it reads as broken, so borrow the catalog.
   if (isBlankValue(next["images"]) && catalogImages.length > 0) {
     next["images"] = catalogImages;
@@ -417,6 +644,13 @@ export type SectionPreviewData = {
   reviews?: unknown[];
   currency?: string;
   whatsapp?: unknown;
+  theme?: {
+    displayFont?: string;
+    bodyFont?: string;
+    accent?: string;
+    ink?: string;
+  } | null;
+  language?: "en" | "fr";
 };
 
 export function SectionPreview({
@@ -436,32 +670,99 @@ export function SectionPreview({
   configKeys: string[];
 }) {
   const frameRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.3);
+  const [height, setHeight] = useState(Math.round(CANVAS_HEIGHT * 0.3));
+  const [rootVars, setRootVars] = useState<CSSProperties>({});
   const previewable = PREVIEWABLE_TYPES.includes(section.type);
+  const language: "en" | "fr" = data.language === "fr" ? "fr" : "en";
+  const copy = useMemo(
+    () => previewCopyFor(section.type, meta, language),
+    [section.type, meta, language],
+  );
+
+  // The admin shell forces its own colours; this preview stands in for the
+  // storefront, so read the storefront canvas tokens from the root and use
+  // the saved theme for the accent, ink and fonts.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const computed = window.getComputedStyle(document.documentElement);
+      const names = [
+        "--background",
+        "--foreground",
+        "--card",
+        "--card-foreground",
+        "--popover",
+        "--popover-foreground",
+        "--primary",
+        "--primary-foreground",
+        "--secondary",
+        "--secondary-foreground",
+        "--muted",
+        "--muted-foreground",
+        "--accent",
+        "--accent-foreground",
+        "--border",
+        "--input",
+        "--ring",
+        "--destructive",
+        "--destructive-foreground",
+      ];
+      const next: Record<string, string> = {};
+      for (const name of names) {
+        const value = computed.getPropertyValue(name).trim();
+        if (value) next[name] = value;
+      }
+      setRootVars(next as CSSProperties);
+    } catch {
+      // Keep the admin defaults if the browser refuses computed styles.
+    }
+  }, []);
+
+  const theme = data.theme;
+  const themeVars = {
+    ...rootVars,
+    ...(theme?.accent ? { "--hot-pink": theme.accent, "--primary": theme.accent } : {}),
+    ...(theme?.ink ? { "--app-ink": theme.ink, "--foreground": theme.ink, color: theme.ink } : {}),
+    ...(theme?.displayFont ? { "--app-font-display": `"${theme.displayFont}", sans-serif` } : {}),
+    ...(theme?.bodyFont ? { "--app-font-sans": `"${theme.bodyFont}", sans-serif` } : {}),
+  } as CSSProperties;
 
   /** The section as the pane paints it: live form values, then sample content. */
   const renderedSection = useMemo(() => {
     const images = catalogImages(data.products);
     return {
       ...section,
+      title: section.title.trim() ? section.title : copy.title,
+      subtitle: section.subtitle.trim() ? section.subtitle : copy.subtitle,
       // A section with no image yet would render a broken <img>; show a
       // catalog photo instead so the layout reads correctly.
       imageUrl: section.imageUrl || images[0] || "",
-      config: withPreviewDefaults(section.config, images),
+      config: withPreviewDefaults(section.config, images, copy),
     };
-  }, [section, data.products]);
+  }, [section, data.products, copy]);
 
-  // Fit the 1200px storefront canvas inside the pane, whatever its width.
+  // Fit the desktop storefront canvas inside the pane and grow with the section.
   useEffect(() => {
     const frame = frameRef.current;
-    if (!frame) return;
+    const content = contentRef.current;
+    if (!frame || !content) return;
     const update = () => {
-      if (frame.clientWidth > 0) setScale(frame.clientWidth / FRAME_WIDTH);
+      const width = frame.clientWidth;
+      const nextScale = width > 0 ? Math.min(1, width / FRAME_WIDTH) : 0.3;
+      const contentHeight = content.offsetHeight || content.scrollHeight || 0;
+      setScale(nextScale);
+      if (contentHeight > 0) setHeight(Math.max(180, Math.ceil(contentHeight * nextScale)));
     };
     update();
-    if (typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", update);
+      return () => window.removeEventListener("resize", update);
+    }
     const observer = new ResizeObserver(update);
     observer.observe(frame);
+    observer.observe(content);
     return () => observer.disconnect();
   }, []);
 
@@ -508,32 +809,37 @@ export function SectionPreview({
 
         <div
           ref={frameRef}
-          className="relative aspect-[16/9] overflow-hidden bg-background lg:aspect-[4/3]"
+          className={
+            previewable
+              ? "relative max-h-[min(56vh,620px)] min-h-[220px] overflow-y-auto overflow-x-hidden bg-background"
+              : "relative aspect-[16/9] overflow-hidden bg-background"
+          }
         >
           {previewable ? (
-            <div
-              // inert + aria-hidden: a decorative copy, so it must not be
-              // reachable by keyboard or announced by a screen reader.
-              inert
-              aria-hidden="true"
-              className="pointer-events-none absolute left-0 top-0 select-none"
-              style={{
-                width: FRAME_WIDTH,
-                height: CANVAS_HEIGHT,
-                transform: `scale(${scale})`,
-                transformOrigin: "top left",
-              }}
-            >
-              <SectionRenderer {...rendererProps} />
+            <div style={{ height }} className="overflow-hidden">
+              <div
+                ref={contentRef}
+                // inert + aria-hidden: a decorative copy, so it must not be
+                // reachable by keyboard or announced by a screen reader.
+                inert
+                aria-hidden="true"
+                className="pointer-events-none select-none"
+                style={{
+                  width: FRAME_WIDTH,
+                  transform: `scale(${scale})`,
+                  transformOrigin: "top left",
+                }}
+              >
+                <div style={themeVars} className="bg-background text-foreground">
+                  <LocaleProvider language={language}>
+                    <SectionRenderer {...rendererProps} />
+                  </LocaleProvider>
+                </div>
+              </div>
             </div>
           ) : (
             <PreviewFallback meta={meta} layout={LAYOUT_TAGS[section.type]} keys={configKeys} />
           )}
-          {/* Fades the crop so a tall section reads as "continues", not "cut". */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-background to-transparent"
-          />
         </div>
       </div>
 
