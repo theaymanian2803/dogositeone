@@ -30,6 +30,10 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
   useNavigate: () => () => Promise.resolve(),
+  useRouterState: ({ select }: { select?: (state: { location: { href: string } }) => unknown }) => {
+    const state = { location: { href: "/" } };
+    return select ? select(state) : state;
+  },
 }));
 
 // The header reads the category list through react-query; categories are not
@@ -42,6 +46,16 @@ vi.mock("@/lib/admin-api", () => ({
   demoStateFn: () => Promise.resolve({ enabled: false, demo: false }),
   startDemoFn: vi.fn(),
 }));
+
+/**
+ * The header ignores hover on the clicked item for a cooldown after navigation
+ * so the remounted header can't reopen its panel under a stationary pointer.
+ */
+function clearHoverGuard(element: Element) {
+  const spy = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1000);
+  fireEvent.mouseLeave(element);
+  spy.mockRestore();
+}
 
 function settings(overrides: {
   branding?: Partial<StoreSettings["store_branding"]>;
@@ -216,6 +230,45 @@ describe("admin-built mega menu", () => {
     fireEvent.mouseEnter(contact.parentElement!);
 
     expect(screen.queryByRole("group", { name: "Contact menu" })).not.toBeInTheDocument();
+  });
+
+  it("closes the panel when its top-level link is clicked", () => {
+    renderHeader(menuSettings());
+    const link = screen.getAllByText("Shop")[0]!;
+    fireEvent.mouseEnter(link.parentElement!);
+    expect(screen.getByRole("group", { name: "Shop menu" })).toBeInTheDocument();
+
+    fireEvent.click(link);
+
+    expect(screen.queryByRole("group", { name: "Shop menu" })).not.toBeInTheDocument();
+    clearHoverGuard(link.parentElement!);
+  });
+
+  it("stays closed when the destination header mounts under the pointer", () => {
+    const first = renderHeader(menuSettings());
+    const link = screen.getAllByText("Shop")[0]!;
+    fireEvent.mouseEnter(link.parentElement!);
+    expect(screen.getByRole("group", { name: "Shop menu" })).toBeInTheDocument();
+    fireEvent.click(link);
+    first.unmount();
+
+    renderHeader(menuSettings());
+    const remounted = screen.getAllByText("Shop")[0]!;
+    fireEvent.mouseEnter(remounted.parentElement!);
+    expect(screen.queryByRole("group", { name: "Shop menu" })).not.toBeInTheDocument();
+    clearHoverGuard(remounted.parentElement!);
+  });
+
+  it("closes the panel on an outside press", () => {
+    renderHeader(menuSettings());
+    const link = screen.getAllByText("Shop")[0]!;
+    fireEvent.mouseEnter(link.parentElement!);
+    expect(screen.getByRole("group", { name: "Shop menu" })).toBeInTheDocument();
+
+    fireEvent.mouseDown(document.body);
+
+    expect(screen.queryByRole("group", { name: "Shop menu" })).not.toBeInTheDocument();
+    clearHoverGuard(link.parentElement!);
   });
 
   it("falls back to Shop all and the pages when the admin menu is empty", () => {

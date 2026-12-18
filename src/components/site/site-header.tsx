@@ -1,6 +1,6 @@
 import type { CSSProperties, MouseEventHandler, ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -148,6 +148,28 @@ function NavAnchor({
   );
 }
 
+/**
+ * Keep a clicked top-level item closed through the click cooldown and the
+ * destination header's mount guard: the router remounts the header under the
+ * pointer and browsers fire fresh hover/focus events there.
+ */
+const CLICK_HOVER_COOLDOWN_MS = 600;
+const MOUNT_HOVER_GUARD_MS = 250;
+let suppressHover: { id: string; at: number } | null = null;
+
+function hoverIsSuppressed(id: string, mountedAt: number): boolean {
+  if (!suppressHover || suppressHover.id !== id) return false;
+  const now = Date.now();
+  if (
+    now - suppressHover.at >= CLICK_HOVER_COOLDOWN_MS &&
+    now - mountedAt >= MOUNT_HOVER_GUARD_MS
+  ) {
+    suppressHover = null;
+    return false;
+  }
+  return true;
+}
+
 export function SiteHeader({
   settings,
   user,
@@ -170,6 +192,8 @@ export function SiteHeader({
   const [mobileOpen, setMobileOpen] = useState(false);
   const closeTimer = useRef<number | null>(null);
   const menuRef = useRef<HTMLElement>(null);
+  const mountedAtRef = useRef(Date.now());
+  const locationHref = useRouterState({ select: (state) => state.location.href });
 
   const { data: categories = [] } = useQuery({
     queryKey: ["header-categories"],
@@ -205,6 +229,10 @@ export function SiteHeader({
     document.addEventListener("mousedown", onClick);
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
+
+  useEffect(() => {
+    setOpenItem(null);
+  }, [locationHref]);
 
   useEffect(
     () => () => {
@@ -444,9 +472,21 @@ export function SiteHeader({
                 <div
                   key={item.id}
                   className="flex items-center"
-                  onMouseEnter={() => openMenu(item.id)}
-                  onMouseLeave={scheduleClose}
-                  onFocus={() => openMenu(item.id)}
+                  onMouseEnter={() => {
+                    if (!hoverIsSuppressed(item.id, mountedAtRef.current)) openMenu(item.id);
+                  }}
+                  onMouseLeave={() => {
+                    if (
+                      suppressHover?.id === item.id &&
+                      Date.now() - suppressHover.at >= CLICK_HOVER_COOLDOWN_MS
+                    ) {
+                      suppressHover = null;
+                    }
+                    scheduleClose();
+                  }}
+                  onFocus={() => {
+                    if (!hoverIsSuppressed(item.id, mountedAtRef.current)) openMenu(item.id);
+                  }}
                   onBlur={(event) => {
                     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
                       scheduleClose();
@@ -459,7 +499,10 @@ export function SiteHeader({
                     }
                   }}
                 >
-                  {navLink(item, true)}
+                  {navLink(item, true, () => {
+                    suppressHover = { id: item.id, at: Date.now() };
+                    setOpenItem(null);
+                  })}
                 </div>
               );
             })}
